@@ -18,11 +18,12 @@ from dexjoco_bench.fake_sim import (
 )
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.pool import DexJocoVecEnv
+from dexjoco_bench.simulation import PICK_BUCKET
 
 from .helpers import FAKE_HORIZON, fake_spec
 
 SPEC = fake_spec()
-SCENES = eval_scenes("pick_bucket")[:5]
+SCENES = eval_scenes(PICK_BUCKET)[:5]
 SUCCESS_STEP = FOOD_IN_BUCKET_STEP  # so that a successful episode also has the food in the bucket
 SPREAD = 2  # staggered runs succeed at SUCCESS_STEP + scene seed % (SPREAD + 1)
 
@@ -50,8 +51,8 @@ def two_envs() -> Iterator[EvaluationResult]:
 def test_every_scene_is_played_once_in_order_and_the_seeds_are_upstreams(two_envs: EvaluationResult) -> None:
     assert tuple(e.scene for e in two_envs.episodes) == SCENES
     protocol = load_protocol()
-    assert [e.scene.scene_seed for e in two_envs.episodes] == list(protocol.test_scene_seeds["pick_bucket"][:5])
-    assert [e.scene.policy_seed for e in two_envs.episodes] == list(protocol.policy_seeds["pick_bucket"][:5])
+    assert [e.scene.scene_seed for e in two_envs.episodes] == list(protocol.test_scene_seeds[PICK_BUCKET][:5])
+    assert [e.scene.policy_seed for e in two_envs.episodes] == list(protocol.policy_seeds[PICK_BUCKET][:5])
 
 
 def test_the_policy_sees_each_scene_it_is_asked_to_play() -> None:

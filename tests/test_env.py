@@ -6,13 +6,12 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
+from dexjoco_bench.simulation import INSPIRE, MICROWAVE_COOK, PICK_BUCKET
 from dexjoco_bench.upstream import Observation, SimEnv, make_upstream_env
 
 pytestmark = pytest.mark.sim
 
-TASK = "pick_bucket"
-MICROWAVE_TASK = "bimanual_microwave_cook"
-HAND = "inspire"
+TASK, MICROWAVE_TASK, HAND = PICK_BUCKET, MICROWAVE_COOK, INSPIRE
 SCENE_SEED = 7
 STEPS = 10
 

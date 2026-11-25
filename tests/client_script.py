@@ -11,7 +11,7 @@ import torch
 
 from dexjoco_bench.fake_sim import FakeFactory
 from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import SimulationFactory, UpstreamFactory
+from dexjoco_bench.simulation import INSPIRE, PICK_BUCKET, SimulationFactory, UpstreamFactory
 
 STEPS = 3
 
@@ -21,7 +21,7 @@ def factory(kind: str) -> SimulationFactory:
         from helpers import fake_spec  # noqa: PLC0415  (tests/ is this script's directory)
 
         return FakeFactory(fake_spec())
-    return UpstreamFactory("pick_bucket", "inspire")
+    return UpstreamFactory(PICK_BUCKET, INSPIRE)
 
 
 kind, worker_python = sys.argv[1], sys.argv[2]

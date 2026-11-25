@@ -13,7 +13,7 @@ from dexjoco_bench.action_map import home_action, to_native
 from dexjoco_bench.eval_protocol import load_protocol
 from dexjoco_bench.mujoco_sim import DIVERGENCE_WARNINGS, MujocoSimulation, reserved_scene_seeds
 from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import NativeAction, SimulationDiverged, UpstreamFactory
+from dexjoco_bench.simulation import INSPIRE, PICK_BUCKET, NativeAction, SimulationDiverged, UpstreamFactory
 from dexjoco_bench.spec import TCP_DELTA_DIMS, SeedPolicy
 from dexjoco_bench.upstream import address
 from dexjoco_bench.upstream_tasks import BUCKET_CORNER_SITES
@@ -24,7 +24,7 @@ pytestmark = pytest.mark.sim
 
 mujoco: Any = importlib.import_module("mujoco")  # untyped library
 
-TASK, HAND = "pick_bucket", "inspire"
+TASK, HAND = PICK_BUCKET, INSPIRE
 RUN_SEED = 3
 POOL_STEPS = 50
 ACTION_SCALE = 0.3  # small random actions: the hand and arm move, nothing is thrown around

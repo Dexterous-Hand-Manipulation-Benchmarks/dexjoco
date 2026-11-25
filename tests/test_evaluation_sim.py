@@ -10,12 +10,12 @@ from dexjoco_bench.eval_protocol import eval_scenes
 from dexjoco_bench.evaluation import EvaluationResult, constant_policy, evaluate
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import UpstreamFactory
+from dexjoco_bench.simulation import INSPIRE, PICK_BUCKET, UpstreamFactory
 from dexjoco_bench.spec import TaskSpec
 
 pytestmark = pytest.mark.sim
 
-TASK, HAND = "pick_bucket", "inspire"
+TASK, HAND = PICK_BUCKET, INSPIRE
 MAX_PLAUSIBLE_DISTANCE = 2.0  # metres; the whole workspace is well inside
 RESTING_RISE_BOUND = 0.005  # metres; a food that nobody touches stays on the table
 RESTING_LIFT_BOUND = 0.01  # metres; a hand that does not move lifts nothing

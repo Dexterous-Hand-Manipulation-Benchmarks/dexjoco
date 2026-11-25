@@ -38,6 +38,11 @@ class Simulation(Protocol):
 
 SimulationFactory = Callable[[], Simulation]
 
+# The upstream tasks with an observation layout (`upstream_tasks.py`) and the hand they are built for.
+PICK_BUCKET = "pick_bucket"
+MICROWAVE_COOK = "bimanual_microwave_cook"
+INSPIRE = "inspire"
+
 
 @dataclass(frozen=True, slots=True)
 class UpstreamFactory:

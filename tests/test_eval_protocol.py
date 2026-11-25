@@ -3,6 +3,7 @@
 import pytest
 
 from dexjoco_bench.eval_protocol import eval_scenes, load_protocol
+from dexjoco_bench.simulation import PICK_BUCKET
 
 # evaluation/README.md: scene seeds are 10_000_000 + task_index * 1000 + episode_index, policy seeds run 17 to 166.
 SCENE_SEED_BASE = 10_000_000
@@ -12,8 +13,8 @@ EPISODES = 150
 
 
 def test_pick_bucket_scenes_follow_the_formula_of_upstreams_readme() -> None:
-    task_index = load_protocol().tasks.index("pick_bucket")
-    scenes = eval_scenes("pick_bucket")
+    task_index = load_protocol().tasks.index(PICK_BUCKET)
+    scenes = eval_scenes(PICK_BUCKET)
     assert [s.scene_seed for s in scenes] == [
         SCENE_SEED_BASE + task_index * SCENE_SEED_PER_TASK + i for i in range(EPISODES)
     ]

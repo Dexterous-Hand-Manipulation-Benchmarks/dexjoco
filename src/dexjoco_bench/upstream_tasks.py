@@ -11,6 +11,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from dexjoco_bench.progress import ProgressSample
+from dexjoco_bench.simulation import MICROWAVE_COOK, PICK_BUCKET
 from dexjoco_bench.spec import Aggregate, ProgressMeasure
 from dexjoco_bench.upstream import BucketEnv, MicrowaveEnv, Model, SimEnvInternals, address
 
@@ -174,8 +175,8 @@ class MicrowaveReadouts:
 
 
 def task_readouts(task: str, env: SimEnvInternals, shadow: Any) -> TaskReadouts:
-    if task == "pick_bucket":
+    if task == PICK_BUCKET:
         return BucketReadouts(env, shadow)
-    if task == "bimanual_microwave_cook":
+    if task == MICROWAVE_COOK:
         return MicrowaveReadouts(env, shadow)
     raise ValueError(f"No observation layout for task {task!r} yet; supported: pick_bucket, bimanual_microwave_cook.")

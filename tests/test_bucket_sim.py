@@ -13,7 +13,7 @@ from dexjoco_bench.action_map import home_action, to_native
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.mujoco_sim import MujocoSimulation
 from dexjoco_bench.reward import SuccessReward
-from dexjoco_bench.simulation import NativeAction
+from dexjoco_bench.simulation import INSPIRE, PICK_BUCKET, NativeAction
 from dexjoco_bench.upstream import address
 from dexjoco_bench.upstream_tasks import BUCKET_CORNER_SITES, FOOD_BODY
 from dexjoco_bench.worker import Worker
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.sim
 
 mujoco: Any = importlib.import_module("mujoco")  # untyped library
 
-TASK, HAND = "pick_bucket", "inspire"
+TASK, HAND = PICK_BUCKET, INSPIRE
 FOOD_JOINT = "boxed_food_0_freejoint"
 BUCKET_JOINT = "bucket_root"
 SCENES = (1, 2, 3)  # offsets from the first training seed: three table heights

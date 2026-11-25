@@ -11,15 +11,15 @@ import pytest
 from dexjoco_bench.action_map import to_native
 from dexjoco_bench.eval_protocol import eval_scenes
 from dexjoco_bench.mujoco_sim import MujocoSimulation
-from dexjoco_bench.simulation import NativeAction
+from dexjoco_bench.simulation import INSPIRE, MICROWAVE_COOK, PICK_BUCKET, NativeAction
 from dexjoco_bench.upstream import make_upstream_env
 
 pytestmark = pytest.mark.sim
 
 mujoco: Any = importlib.import_module("mujoco")  # untyped library
 
-HAND = "inspire"
-TASKS = ("pick_bucket", "bimanual_microwave_cook")
+HAND = INSPIRE
+TASKS = (PICK_BUCKET, MICROWAVE_COOK)
 TRAINING_STEPS = 30
 COMPARED_STEPS = 20
 ACTION_SCALE = 0.3  # the arm and hand move, nothing is thrown around

@@ -15,7 +15,7 @@ from dexjoco_bench.evaluation import constant_policy, evaluate
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.mujoco_sim import MujocoSimulation
 from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import NativeAction, UpstreamFactory
+from dexjoco_bench.simulation import INSPIRE, MICROWAVE_COOK, NativeAction, UpstreamFactory
 from dexjoco_bench.upstream import address
 from dexjoco_bench.upstream_tasks import MICROWAVE_GAMMA
 
@@ -25,7 +25,7 @@ pytestmark = pytest.mark.sim
 
 mujoco: Any = importlib.import_module("mujoco")  # untyped library
 
-TASK, HAND = "bimanual_microwave_cook", "inspire"
+TASK, HAND = MICROWAVE_COOK, INSPIRE
 SIDES = ("right", "left")
 ARM_JOINTS = 7
 HAND_ACTUATORS = 6
