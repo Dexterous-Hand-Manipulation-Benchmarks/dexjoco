@@ -116,6 +116,8 @@ class DexJocoVecEnv:
     def reset_env(self, worker_id: int, scene_seed: int) -> NDArray[np.float32]:
         """Start a new episode of one env in the given scene (evaluation); training scenes come from `reset`/`step`."""
         self._require_open()
+        if not 0 <= worker_id < self.num_envs:
+            raise ValueError(f"worker_id {worker_id} is outside 0..{self.num_envs - 1}, the envs of this pool.")
         self._send(worker_id, Command.RESET_TO_SCENE, scene_seed)
         observation = from_wire(self._receive(worker_id, bytes)).copy()
         self._episode_started[worker_id] = True

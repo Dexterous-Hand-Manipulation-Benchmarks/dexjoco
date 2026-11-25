@@ -85,6 +85,12 @@ def test_log_values_are_nan_where_no_episode_ended_and_their_mean_is_over_the_en
     assert staggered_steps >= 1  # else the test would not tell the mean over all rows from the mean over ended rows
 
 
+@pytest.mark.parametrize("worker_id", [-1, NUM_ENVS])
+def test_reset_env_refuses_a_worker_that_does_not_exist(pool: DexJocoVecEnv, worker_id: int) -> None:
+    with pytest.raises(ValueError, match="outside 0..1"):
+        pool.reset_env(worker_id, scene_seed=1)
+
+
 def test_horizon_is_truncated_not_terminated() -> None:
     env = make_pool()
     try:
