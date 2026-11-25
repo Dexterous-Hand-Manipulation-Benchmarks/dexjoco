@@ -20,7 +20,13 @@ dependencies = [
 dexjoco-bench-setup = "dexjoco_bench.setup:main"
 
 [dependency-groups]
-dev = ["pytest", "ruff", "basedpyright", "torch"]
+dev = [
+    "pytest",
+    "ruff",
+    "basedpyright",
+    "torch",
+    "pytest-env>=1.7.1",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -34,6 +40,9 @@ dexjoco-x = { path = "upstream/dexjoco-x/simulator", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# One BLAS thread per process: measured 1.8-2.5x faster steps than the default thread count. pytest-env sets
+# these before any conftest or test module imports numpy.
+env = ["OMP_NUM_THREADS=1", "OPENBLAS_NUM_THREADS=1", "VECLIB_MAXIMUM_THREADS=1"]
 markers = ["sim: builds MuJoCo scenes (slow, about 2 GB RAM each)"]
 
 [tool.ruff]
