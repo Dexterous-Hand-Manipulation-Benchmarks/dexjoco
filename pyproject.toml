@@ -1,0 +1,39 @@
+[project]
+name = "dexjoco-bench"
+version = "0.1.0"
+description = "Benchmark environment layer for DexJoCo-X"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Alex Jenke" }]
+requires-python = "==3.10.*"
+# Pins of the DexJoCo-X authors (upstream/dexjoco-x/simulator/pyproject.toml:[project].dependencies).
+dependencies = [
+    "dexjoco-x",
+    "gymnasium==1.0.0",
+    "mujoco==3.4.0",
+    "numpy==1.26.4",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff", "basedpyright"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dexjoco_bench"]
+
+[tool.uv.sources]
+dexjoco-x = { path = "upstream/dexjoco-x/simulator", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["sim: builds MuJoCo scenes (slow, about 2 GB RAM each)"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.basedpyright]
+include = ["src", "tests"]
+typeCheckingMode = "strict"
