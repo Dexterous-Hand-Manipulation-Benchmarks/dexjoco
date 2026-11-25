@@ -7,7 +7,6 @@ depend on the number of envs.
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 import torch
@@ -15,10 +14,15 @@ from numpy.typing import NDArray
 
 from dexjoco_bench.eval_protocol import EvalScene
 from dexjoco_bench.messages import EndCause
-from dexjoco_bench.pool import DexJocoVecEnv
+from dexjoco_bench.pool import DexJocoVecEnv, EndCauses
+from dexjoco_bench.spec import TaskSpec
+
+# z of the two-sided 95 % normal interval
+Z_95 = 1.959964
 
 # A deterministic policy on a batch: observations (n, obs_dim) to actions (n, action_dim) in [-1, 1]. Each row must
-# be answered on its own (no state between calls), because the rows of a call are whichever episodes are running.
+# be answered on its own (no state between calls), because the rows of a call are whichever episodes are running. A
+# policy that normalises observations uses statistics frozen for the evaluation, not the running ones of training.
 Policy = Callable[[torch.Tensor], torch.Tensor]
 
 
@@ -54,10 +58,18 @@ class EvaluationResult:
         return self.successes / len(self.episodes)
 
     @property
-    def standard_error(self) -> float:
-        """Binomial standard error of the success rate."""
+    def success_interval(self) -> tuple[float, float]:
+        """Wilson 95 % interval of the success rate: the evaluation noise of this one checkpoint on these scenes.
+
+        Unlike the standard error it is not zero at 0 or all successes (0 of 150 still allows about 2.5 %). It says
+        nothing about the variation between training seeds.
+        """
+        n = len(self.episodes)
         rate = self.success_rate
-        return math.sqrt(rate * (1.0 - rate) / len(self.episodes))
+        scale = 1.0 + Z_95**2 / n
+        centre = (rate + Z_95**2 / (2 * n)) / scale
+        half_width = Z_95 * math.sqrt(rate * (1.0 - rate) / n + Z_95**2 / (4 * n**2)) / scale
+        return centre - half_width, centre + half_width
 
     @property
     def diverged(self) -> int:
@@ -66,12 +78,19 @@ class EvaluationResult:
 
     @property
     def mean_time_to_success_s(self) -> float | None:
+        """Mean over the successful episodes only, so a method that succeeds rarely but fast looks fast."""
         times = [e.time_to_success_s for e in self.episodes if e.time_to_success_s is not None]
         return sum(times) / len(times) if times else None
 
 
 def evaluate(env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene]) -> EvaluationResult:
-    """Play every scene once, each episode to its first success or the horizon."""
+    """Play every scene once, each episode to its first success or the horizon.
+
+    Pass an env of its own, not the training env: this resets every env (cutting running training episodes), and
+    when an episode ends the env's autoreset draws the next scene from its training seed sequence. Envs that have no
+    scene left are stepped with zero actions until the last episode ends. The policy must be deterministic with a
+    frozen observation normaliser.
+    """
     if not scenes:
         raise ValueError("No scenes to evaluate.")
     waiting = list(reversed(range(len(scenes))))  # indices of the scenes not started yet, the next one last
@@ -90,33 +109,40 @@ def evaluate(env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene]) ->
         start_next(worker_id)
     while running:
         active = list(running)
-        actions = torch.zeros(env.num_envs, env.action_dim)
+        actions = torch.zeros(env.num_envs, env.action_dim, device=env.device)
         with torch.no_grad():
             actions[active] = policy(observations[active])
         observations, reward, _, _, info = env.step(actions)
+        causes: EndCauses = info["end_cause"]
+        log: dict[str, torch.Tensor] = info["log"]
         for worker_id in active:
             returns[worker_id] += float(reward[worker_id])
             if info["_final_obs"][worker_id]:
                 index = running.pop(worker_id)
-                results[index] = _episode_result(env, scenes[index], returns[worker_id], info, worker_id)
+                results[index] = _episode_result(env.spec, scenes[index], returns[worker_id], causes, log, worker_id)
                 returns[worker_id] = 0.0
                 start_next(worker_id)
     return EvaluationResult(env.spec.task, env.spec.hand, tuple(results[i] for i in range(len(scenes))))
 
 
 def _episode_result(
-    env: DexJocoVecEnv, scene: EvalScene, episode_return: float, info: dict[str, Any], i: int
+    spec: TaskSpec,
+    scene: EvalScene,
+    episode_return: float,
+    causes: EndCauses,
+    log: dict[str, torch.Tensor],
+    worker_id: int,
 ) -> EpisodeResult:
-    causes = info["end_cause"]
-    cause = EndCause.SUCCESS if causes.success[i] else EndCause.NAN if causes.nan[i] else EndCause.HORIZON
-    log = info["log"]
-    steps = int(log["episode_length"][i])
+    cause = (
+        EndCause.SUCCESS if causes.success[worker_id] else EndCause.NAN if causes.nan[worker_id] else EndCause.HORIZON
+    )
+    steps = int(log["episode_length"][worker_id])
     return EpisodeResult(
         scene=scene,
         success=cause == EndCause.SUCCESS,
         steps=steps,
-        time_to_success_s=steps * env.spec.control_dt if cause == EndCause.SUCCESS else None,
+        time_to_success_s=steps * spec.control_dt if cause == EndCause.SUCCESS else None,
         episode_return=episode_return,
         end_cause=cause,
-        progress={measure.name: float(log[measure.name][i]) for measure in env.spec.progress},
+        progress={measure.name: float(log[measure.name][worker_id]) for measure in spec.progress},
     )

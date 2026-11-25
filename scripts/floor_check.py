@@ -31,9 +31,10 @@ def table(result: EvaluationResult, measures: tuple[ProgressMeasure, ...]) -> st
             f"{e.scene.scene_seed:>10} {e.success!s:>7} {e.steps:>5} {e.episode_return:>6.1f} {values} "
             f"{e.end_cause.name:>8}"
         )
+    low, high = result.success_interval
     rows.append(
-        f"{len(result.episodes)} scenes: success {result.success_rate:.0%} +- {result.standard_error:.0%} "
-        f"(binomial SE), diverged {result.diverged}"
+        f"{len(result.episodes)} scenes: success {result.success_rate:.1%}, Wilson 95% interval {low:.1%} to "
+        f"{high:.1%} (evaluation noise of one checkpoint), diverged {result.diverged}"
     )
     return "\n".join(rows)
 
