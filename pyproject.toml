@@ -12,7 +12,7 @@ dependencies = [
     "gymnasium==1.0.0",
     "mujoco==3.4.0",
     "numpy==1.26.4",
-    # scipy 1.15 wheels fail to load on macOS 27 (same cap as in the benchmark umbrella).
+    # scipy 1.15 wheels fail to load on macOS 27 (same cap as in our other benchmark repo).
     "scipy<1.15",
 ]
 
