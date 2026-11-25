@@ -9,9 +9,16 @@ import pytest
 import torch
 from numpy.typing import NDArray
 
-from dexjoco_bench.mujoco_sim import EVALUATION_DIR, MujocoSimulation, address, reserved_scene_seeds
+from dexjoco_bench.action_map import to_native
+from dexjoco_bench.mujoco_sim import (
+    DIVERGENCE_WARNINGS,
+    EVALUATION_DIR,
+    MujocoSimulation,
+    address,
+    reserved_scene_seeds,
+)
 from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import UpstreamFactory
+from dexjoco_bench.simulation import SimulationDiverged, UpstreamFactory
 from dexjoco_bench.spec import SeedPolicy
 from dexjoco_bench.state_layout import STATE_DIM
 
@@ -76,6 +83,25 @@ def test_free_object_angular_velocity_is_reported_in_the_world_frame(simulation:
     expected = rotation_matrix(quaternion) @ local_angular
     velocity = simulation._free_velocity(qpos_address, dof_address)  # pyright: ignore[reportPrivateUsage]
     assert np.allclose(velocity, np.r_[linear, expected])
+
+
+HUGE_VELOCITY = 1e12  # above MuJoCo's limit for a plausible velocity (mjMAXVAL = 1e10)
+
+
+def zero_action(simulation: MujocoSimulation) -> dict[str, NDArray[np.float64]]:
+    return to_native(simulation.spec.action, np.zeros(simulation.spec.action.dim))
+
+
+def test_a_huge_velocity_is_a_divergence_although_mujoco_resets_the_state_itself(simulation: MujocoSimulation) -> None:
+    seed = simulation.spec.seeds.train_start + 3
+    simulation.reset(seed)
+    simulation._env._data.qvel[:] = HUGE_VELOCITY  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(SimulationDiverged, match="QVEL"):
+        simulation.step(zero_action(simulation))
+    # after the divergence a reset gives the same observation as a fresh simulation, and no warning is left
+    assert np.array_equal(simulation.reset(seed), MujocoSimulation(TASK, HAND).reset(seed))
+    assert not any(simulation.warning_count(name) for name in DIVERGENCE_WARNINGS)
+    simulation.step(zero_action(simulation))
 
 
 @pytest.mark.xfail(strict=True, reason="Inspire's home posture is its lower control limit: half of each range is dead")

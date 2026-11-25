@@ -41,6 +41,9 @@ TRAIN_SEED_WIDTH = 1_000_000_000  # numpy seeds must stay below 2**32
 EVALUATION_DIR = UPSTREAM / "evaluation"
 # MjData fields that determine the state; the observation is computed on a copy (evaluation/runtime.py observation()).
 SIMULATION_STATE_FIELDS = ("qpos", "qvel", "act", "ctrl", "mocap_pos", "mocap_quat", "qacc_warmstart")
+# MuJoCo resets bad states to the model's defaults itself (upstream does not set mjDSBL_AUTORESET) and only counts a
+# warning, so the state is finite again; these counters are the only trace of a divergence.
+DIVERGENCE_WARNINGS = ("mjWARN_BADQPOS", "mjWARN_BADQVEL", "mjWARN_BADQACC")
 FREE_POSE_DIM = 7  # position and quaternion w, x, y, z
 FREE_VELOCITY_DIM = 6  # linear, then angular in the world frame
 
@@ -111,7 +114,22 @@ class MujocoSimulation:
             if np.all(np.isfinite(data.qpos)) and np.all(np.isfinite(data.qvel)):
                 raise
             raise SimulationDiverged(str(error)) from error
+        self._raise_if_mujoco_reset_the_state()
         return SimStep(self._observation(), bool(info["succeed"]))
+
+    def warning_count(self, name: str) -> int:
+        """How often MuJoCo raised the warning (a name from `DIVERGENCE_WARNINGS`) since the last reset."""
+        data: Any = self._env._data
+        return int(data.warning[getattr(mujoco.mjtWarning, name)].number)
+
+    def _raise_if_mujoco_reset_the_state(self) -> None:
+        """mj_resetData clears the counters, so every reset starts the next episode with all of them at zero."""
+        for name in DIVERGENCE_WARNINGS:
+            if self.warning_count(name):
+                raise SimulationDiverged(
+                    f"MuJoCo reported {name} and reset the state to the model's defaults. The simulation diverged; "
+                    "the episode ends as a NaN end."
+                )
 
     def _forward(self) -> None:
         """Fresh forward kinematics on a copy of the state, so the physics' own caches stay untouched."""
