@@ -32,6 +32,17 @@ def constant_policy(action: NDArray[np.float32]) -> Policy:
     return lambda observations: constant.expand(len(observations), -1)
 
 
+def uniform_random_policy(action_dim: int, seed: int) -> Policy:
+    """Every action dimension uniform in [-1, 1], from a generator seeded once with `seed`.
+
+    The second floor next to the constant home policy: it moves the arm and the hand, so spurious successes of a
+    moving policy show up. It breaks the rule of `Policy` that a row is answered on its own, so its result is
+    reproducible only with the same number of envs.
+    """
+    generator = torch.Generator().manual_seed(seed)
+    return lambda observations: 2.0 * torch.rand(len(observations), action_dim, generator=generator) - 1.0
+
+
 @dataclass(frozen=True, slots=True)
 class EpisodeResult:
     scene: EvalScene  # upstream's policy seed is recorded for completeness; a deterministic policy does not use it

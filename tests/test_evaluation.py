@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from dexjoco_bench.eval_protocol import EvalScene, eval_scenes, load_protocol
-from dexjoco_bench.evaluation import EpisodeResult, EvaluationResult, evaluate
+from dexjoco_bench.evaluation import EpisodeResult, EvaluationResult, evaluate, uniform_random_policy
 from dexjoco_bench.fake_sim import (
     FAKE_RISE_PER_STEP,
     FOOD_IN_BUCKET,
@@ -110,6 +110,27 @@ def test_a_diverged_episode_is_a_failure_and_is_counted() -> None:
     result = run(num_envs=2, success_step=None, nan_step=2)
     assert result.diverged == len(SCENES) and result.successes == 0
     assert result.episodes[0].progress[FOOD_RISE] == pytest.approx(FAKE_RISE_PER_STEP)  # step 1 only
+
+
+def test_the_uniform_random_policy_is_in_range_varies_and_follows_its_seed() -> None:
+    first, again, other = (uniform_random_policy(SPEC.action.dim, seed) for seed in (3, 3, 4))
+    observations = torch.zeros(6, 2)
+    actions = first(observations)
+    assert actions.shape == (6, SPEC.action.dim) and bool((actions.abs() <= 1.0).all())
+    assert len({float(a) for a in actions[:, 0]}) == 6
+    assert torch.equal(actions, again(observations)) and not torch.equal(actions, other(observations))
+
+
+def test_a_random_policy_run_with_the_fake_is_complete_and_repeatable() -> None:
+    def random_run() -> EvaluationResult:
+        env = DexJocoVecEnv(FakeFactory(SPEC, SUCCESS_STEP), sys.executable, 2, run_seed=1)
+        try:
+            return evaluate(env, uniform_random_policy(SPEC.action.dim, seed=17), SCENES)
+        finally:
+            env.close()
+
+    result = random_run()
+    assert len(result.episodes) == len(SCENES) and result == random_run()
 
 
 def result_with(successes: int, episodes: int) -> EvaluationResult:

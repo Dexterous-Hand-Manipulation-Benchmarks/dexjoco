@@ -1,7 +1,8 @@
-"""The floor of a task: a policy that holds the home posture must not succeed.
+"""The floors of a task: policies that do not solve it must not succeed.
 
 `uv run python scripts/floor_check.py --task bimanual_microwave_cook --scenes 5` plays the first test scenes of
-upstream's protocol with the constant home-target policy and prints one row per scene with the progress measures.
+upstream's protocol with two policies and prints one row per scene with the progress measures: the constant policy
+that holds the home posture, and a uniform-random policy seeded with upstream's policy seed of the first scene.
 """
 
 import argparse
@@ -9,13 +10,13 @@ import sys
 
 from dexjoco_bench.action_map import home_action
 from dexjoco_bench.eval_protocol import eval_scenes
-from dexjoco_bench.evaluation import EvaluationResult, constant_policy, evaluate
+from dexjoco_bench.evaluation import EvaluationResult, Policy, constant_policy, evaluate, uniform_random_policy
 from dexjoco_bench.pool import DexJocoVecEnv
 from dexjoco_bench.simulation import INSPIRE, PICK_BUCKET, UpstreamFactory
 from dexjoco_bench.spec import ProgressMeasure
 
 RUN_SEED = 0  # irrelevant for the test scenes; the pool needs one
-MEASURE_WIDTH = 16
+MEASURE_WIDTH = 24
 
 
 def table(result: EvaluationResult, measures: tuple[ProgressMeasure, ...]) -> str:
@@ -45,10 +46,18 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=2, help="worker processes (about 2.5 GB of RAM each)")
     parser.add_argument("--worker-python", default=sys.executable, help="interpreter with mujoco and dexjoco_bench")
     args = parser.parse_args()
+    scenes = eval_scenes(args.task)[: args.scenes]
     env = DexJocoVecEnv(UpstreamFactory(args.task, INSPIRE), args.worker_python, args.workers, RUN_SEED)
     try:
-        floor = constant_policy(home_action(env.spec.action))
-        print(table(evaluate(env, floor, eval_scenes(args.task)[: args.scenes]), env.spec.progress))
+        policies: dict[str, Policy] = {
+            "constant home posture": constant_policy(home_action(env.spec.action)),
+            f"uniform random, seed {scenes[0].policy_seed}, {args.workers} workers": uniform_random_policy(
+                env.action_dim, scenes[0].policy_seed
+            ),
+        }
+        for name, policy in policies.items():
+            print(f"== {name}")
+            print(table(evaluate(env, policy, scenes), env.spec.progress))
     finally:
         env.close()
 

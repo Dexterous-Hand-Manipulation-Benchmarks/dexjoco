@@ -85,8 +85,11 @@ touches a food geom at any step), `food_in_bucket`, `max_bucket_lift`. Every mea
 like upstream's success test, so it lags the state by one substep (2 ms). Microwave: `max_door_angle` (rad), `hot_dog_inside` and `button_contact` (flags: at any step of the
 episode).
 
-`uv run python scripts/floor_check.py --task bimanual_microwave_cook --scenes 5` plays the constant policy that holds the home posture; it must not
-succeed.
+`uv run python scripts/floor_check.py --task bimanual_microwave_cook --scenes 5` plays two policies that do not solve
+the task, the constant one that holds the home posture and a uniform-random one (seeded with upstream's policy seed of
+the first scene; reproducible with the same number of workers), and prints their rows next to each other. Neither may
+succeed. The floor shows that nothing succeeds by accident; it does not show that a success is real (the success path
+is tested by teleporting the food into a lifted bucket).
 
 ## Tests
 
