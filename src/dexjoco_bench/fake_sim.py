@@ -8,7 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from dexjoco_bench.progress import ProgressSample
-from dexjoco_bench.simulation import SimStep, Simulation, SimulationDiverged
+from dexjoco_bench.simulation import NativeAction, SimStep, Simulation, SimulationDiverged
 from dexjoco_bench.spec import TaskSpec
 
 SCENE_SEED_ENTRY = 0
@@ -50,7 +50,7 @@ class FakeSimulation:
         self._steps = 0
         return self._observation(np.zeros(2))
 
-    def step(self, action: dict[str, NDArray[np.float64]]) -> SimStep:
+    def step(self, action: NativeAction) -> SimStep:
         self._steps += 1
         if self._steps == self._die_step:
             os._exit(DIE_EXIT_CODE)  # the process vanishes without a reply, as a crashed simulator does
@@ -58,7 +58,7 @@ class FakeSimulation:
             time.sleep(HANG_S)
         if self._steps == self._nan_step:
             raise SimulationDiverged("fake non-finite state")
-        right = action["right"]
+        right = action[0]
         progress = ProgressSample(
             hand_food_distance=FAKE_START_DISTANCE - self._steps,
             food_height=FAKE_HEIGHT_PER_STEP * self._steps,

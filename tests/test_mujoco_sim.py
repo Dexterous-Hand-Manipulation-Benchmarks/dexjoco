@@ -20,7 +20,7 @@ from dexjoco_bench.mujoco_sim import (
     reserved_scene_seeds,
 )
 from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import SimulationDiverged, UpstreamFactory
+from dexjoco_bench.simulation import NativeAction, SimulationDiverged, UpstreamFactory
 from dexjoco_bench.spec import SeedPolicy
 from dexjoco_bench.state_layout import STATE_DIM
 
@@ -102,7 +102,7 @@ RANDOM_POLICY_STEPS = 100
 HUGE_VELOCITY = 1e12  # above MuJoCo's limit for a plausible velocity (mjMAXVAL = 1e10)
 
 
-def zero_action(simulation: MujocoSimulation) -> dict[str, NDArray[np.float64]]:
+def zero_action(simulation: MujocoSimulation) -> NativeAction:
     return to_native(simulation.spec.action, np.zeros(simulation.spec.action.dim))
 
 

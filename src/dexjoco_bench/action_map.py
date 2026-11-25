@@ -3,6 +3,7 @@
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from dexjoco_bench.simulation import NativeAction
 from dexjoco_bench.spec import ACTION_LIMIT, TCP_DELTA_DIMS, ActionLayout, SideActionLayout
 
 
@@ -37,14 +38,14 @@ def home_action(layout: ActionLayout) -> NDArray[np.float32]:
     return np.concatenate(sides).astype(np.float32)
 
 
-def to_native(layout: ActionLayout, action: ArrayLike) -> dict[str, NDArray[np.float64]]:
+def to_native(layout: ActionLayout, action: ArrayLike) -> NativeAction:
     """The upstream action of every side, from the flat agent action."""
     flat = np.asarray(action, dtype=np.float64)
     if flat.shape != (layout.dim,):
         raise ValueError(f"The action has shape {flat.shape}, expected ({layout.dim},).")
-    native: dict[str, NDArray[np.float64]] = {}
+    native: list[NDArray[np.float64]] = []
     start = 0
     for side in layout.sides:
-        native[side.side] = to_native_side(layout, side, flat[start : start + side.dim])
+        native.append(to_native_side(layout, side, flat[start : start + side.dim]))
         start += side.dim
-    return native
+    return tuple(native)

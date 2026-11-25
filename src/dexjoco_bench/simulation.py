@@ -10,6 +10,9 @@ from numpy.typing import NDArray
 from dexjoco_bench.progress import ProgressSample
 from dexjoco_bench.spec import TaskSpec
 
+# One upstream action per side, in the order of `ActionLayout.sides`.
+NativeAction = tuple[NDArray[np.float64], ...]
+
 
 class SimulationDiverged(Exception):
     """The simulation produced a non-finite state; the episode cannot continue."""
@@ -28,7 +31,7 @@ class Simulation(Protocol):
 
     def reset(self, scene_seed: int) -> NDArray[np.float64]: ...
 
-    def step(self, action: dict[str, NDArray[np.float64]]) -> SimStep:
+    def step(self, action: NativeAction) -> SimStep:
         """Raises `SimulationDiverged` when the state becomes non-finite."""
         ...
 

@@ -77,11 +77,9 @@ def test_bimanual_actions_are_concatenated_right_then_left() -> None:
     flat = np.zeros(layout.dim)
     flat[SIDE.dim + TCP_DELTA_DIMS] = 1.0
     native = to_native(layout, flat)
-    assert list(native) == ["right", "left"]
-    assert np.array_equal(
-        native["right"][TCP_DELTA_DIMS:], (np.asarray(SIDE.ctrl_low) + np.asarray(SIDE.ctrl_high)) / 2
-    )
-    assert native["left"][-1] == 1.0
+    assert len(native) == len(layout.sides)  # one action per side, in the order of `layout.sides`
+    assert np.array_equal(native[0][TCP_DELTA_DIMS:], (np.asarray(SIDE.ctrl_low) + np.asarray(SIDE.ctrl_high)) / 2)
+    assert native[1][-1] == 1.0
 
 
 def test_wrong_action_size_is_an_error_naming_the_expected_size() -> None:
@@ -90,6 +88,6 @@ def test_wrong_action_size_is_an_error_naming_the_expected_size() -> None:
 
 
 def test_home_action_maps_to_the_home_posture_without_tcp_motion() -> None:
-    native = to_native(LAYOUT, home_action(LAYOUT))["right"]
+    native = to_native(LAYOUT, home_action(LAYOUT))[0]
     assert np.array_equal(native[:TCP_DELTA_DIMS], np.zeros(TCP_DELTA_DIMS))
     assert np.allclose(native[TCP_DELTA_DIMS:], SIDE.home, atol=1e-6)  # float32 action

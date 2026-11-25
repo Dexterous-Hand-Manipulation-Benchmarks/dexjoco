@@ -16,7 +16,7 @@ from numpy.typing import NDArray
 
 from dexjoco_bench.eval_protocol import load_protocol
 from dexjoco_bench.progress import ProgressSample
-from dexjoco_bench.simulation import SimStep, SimulationDiverged
+from dexjoco_bench.simulation import NativeAction, SimStep, SimulationDiverged
 from dexjoco_bench.spec import (
     ActionLayout,
     EndSemantics,
@@ -26,7 +26,7 @@ from dexjoco_bench.spec import (
     SideActionLayout,
     TaskSpec,
 )
-from dexjoco_bench.state_layout import STATE_DIM, TCP_SLOT, hand_start, state_mask, tcp_start
+from dexjoco_bench.state_layout import RIGHT_SIDE, STATE_DIM, TCP_SLOT, hand_start, state_mask, tcp_start
 from dexjoco_bench.upstream import SimEnvInternals, make_upstream_env
 
 mujoco: Any = importlib.import_module("mujoco")  # untyped library
@@ -38,11 +38,17 @@ GAMMA = 0.997
 # below 200,000); SeedPolicy refuses a start that overlaps one.
 TRAIN_SEED_START = 100_000_000
 TRAIN_SEED_WIDTH = 1_000_000_000  # numpy seeds must stay below 2**32
+# smoke.py seeds a run as base + 100 * task index + hand index.
+SMOKE_SEEDS_PER_TASK = 100
 # MjData fields that determine the state; the observation is computed on a copy (evaluation/runtime.py observation()).
 SIMULATION_STATE_FIELDS = ("qpos", "qvel", "act", "ctrl", "mocap_pos", "mocap_quat", "qacc_warmstart")
 # MuJoCo resets bad states to the model's defaults itself (upstream does not set mjDSBL_AUTORESET) and only counts a
 # warning, so the state is finite again; these counters are the only trace of a divergence.
-DIVERGENCE_WARNINGS = ("mjWARN_BADQPOS", "mjWARN_BADQVEL", "mjWARN_BADQACC")
+DIVERGENCE_WARNINGS = (
+    mujoco.mjtWarning.mjWARN_BADQPOS,
+    mujoco.mjtWarning.mjWARN_BADQVEL,
+    mujoco.mjtWarning.mjWARN_BADQACC,
+)
 # Upstream's success predicate (base env :637-646): the food sensor and the eight corner sites of the bucket.
 FOOD_SENSOR = "boxed_food_0_pos"
 BUCKET_CORNER_SITES = tuple(f"bucket_ref_{i}" for i in range(8))
@@ -65,7 +71,7 @@ def reserved_scene_seeds() -> tuple[tuple[int, int], ...]:
     protocol = load_protocol()
     planned = importlib.import_module("dexjoco.benchmark6.protocol").planned_scenes()
     smoke_start: int = protocol["smoke_seed_base"]
-    smoke_stop = smoke_start + 100 * len(protocol["tasks"])  # smoke.py: base + 100 * task index + hand index
+    smoke_stop = smoke_start + SMOKE_SEEDS_PER_TASK * len(protocol["tasks"])
     seeds = {seed for seeds in protocol["test_scene_seeds"].values() for seed in seeds}
     seeds |= {scene["seed"] for scene in planned}
     return _merged([(seed, seed + 1) for seed in seeds] + [(smoke_start, smoke_stop)])
@@ -109,9 +115,10 @@ class MujocoSimulation:
         self._env.reset(seed=scene_seed)
         return self._observation()
 
-    def step(self, action: dict[str, NDArray[np.float64]]) -> SimStep:
+    def step(self, action: NativeAction) -> SimStep:
+        (arm_action,) = action  # single-arm tasks only so far
         try:
-            _, _, _, _, info = self._env.step(action[SIDE])
+            _, _, _, _, info = self._env.step(arm_action)
         except RuntimeError as error:
             data = self._env._data
             if np.all(np.isfinite(data.qpos)) and np.all(np.isfinite(data.qvel)):
@@ -134,18 +141,18 @@ class MujocoSimulation:
             bucket_lift=float(bottom_rise.min()),
         )
 
-    def warning_count(self, name: str) -> int:
-        """How often MuJoCo raised the warning (a name from `DIVERGENCE_WARNINGS`) since the last reset."""
+    def warning_count(self, warning: Any) -> int:
+        """How often MuJoCo raised the warning (a member of `DIVERGENCE_WARNINGS`) since the last reset."""
         data: Any = self._env._data
-        return int(data.warning[getattr(mujoco.mjtWarning, name)].number)
+        return int(data.warning[warning].number)
 
     def _raise_if_mujoco_reset_the_state(self) -> None:
         """mj_resetData clears the counters, so every reset starts the next episode with all of them at zero."""
-        for name in DIVERGENCE_WARNINGS:
-            if self.warning_count(name):
+        for warning in DIVERGENCE_WARNINGS:
+            if self.warning_count(warning):
                 raise SimulationDiverged(
-                    f"MuJoCo reported {name} and reset the state to the model's defaults. The simulation diverged; "
-                    "the episode ends as a NaN end."
+                    f"MuJoCo reported {warning.name} and reset the state to the model's defaults. "
+                    "The simulation diverged; the episode ends as a NaN end."
                 )
 
     def _forward(self) -> None:
@@ -171,7 +178,7 @@ class MujocoSimulation:
             ctrl_low=tuple(float(value) for value in ctrl_range[:, 0]),
             ctrl_high=tuple(float(value) for value in ctrl_range[:, 1]),
         )
-        mask = state_mask({SIDE: len(env._full_hand_qpos[SIDE])})
+        mask = state_mask((len(env._full_hand_qpos[SIDE]),))
         return TaskSpec(
             task=task,
             hand=hand,
@@ -191,7 +198,7 @@ class MujocoSimulation:
         hand_dofs = np.asarray(
             [address(model.joint(n).dofadr) for n in env.hand_metadata["sides"][SIDE]["state_joint_names"]]
         )
-        mask = state_mask({SIDE: len(env._full_hand_qpos[SIDE])})
+        mask = state_mask((len(env._full_hand_qpos[SIDE]),))
         readers: list[tuple[ObsBlock, Callable[[], NDArray[np.float64]]]] = []
         site = env._tcp_sites[SIDE]
         self._forward()
@@ -203,10 +210,10 @@ class MujocoSimulation:
         def state() -> NDArray[np.float64]:
             full = np.zeros(STATE_DIM)
             quaternion = same_hemisphere(self._tcp_quaternion(site), tcp_reference)
-            start = tcp_start(SIDE)
+            start = tcp_start(RIGHT_SIDE)
             full[start : start + TCP_SLOT] = np.r_[shadow.site_xpos[site], quaternion]
             hand_qpos = shadow.qpos[env._full_hand_qpos[SIDE]]
-            full[hand_start(SIDE) : hand_start(SIDE) + len(hand_qpos)] = hand_qpos
+            full[hand_start(RIGHT_SIDE) : hand_start(RIGHT_SIDE) + len(hand_qpos)] = hand_qpos
             return full[mask]
 
         add("state", state, privileged=False)
