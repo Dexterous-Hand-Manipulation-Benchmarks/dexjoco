@@ -11,8 +11,8 @@ import pytest
 import torch
 
 import dexjoco_bench.pool as pool_module
-from dexjoco_bench.fake_sim import SCENE_SEED_ENTRY, STEP_ENTRY, FakeFactory
-from dexjoco_bench.messages import WorkerJob
+from dexjoco_bench.fake_sim import DIE_EXIT_CODE, SCENE_SEED_ENTRY, STEP_ENTRY, FakeFactory
+from dexjoco_bench.messages import Command, StepReply, WorkerJob
 from dexjoco_bench.pool import AUTORESET_SAME_STEP, DexJocoVecEnv
 
 from .helpers import FAKE_HORIZON, fake_spec, listed
@@ -22,8 +22,14 @@ NUM_ENVS = 2
 RUN_SEED = 5
 
 
-def make_pool(success_step: int | None = None, nan_step: int | None = None) -> DexJocoVecEnv:
-    return DexJocoVecEnv(FakeFactory(SPEC, success_step, nan_step), sys.executable, NUM_ENVS, RUN_SEED)
+def make_pool(
+    success_step: int | None = None,
+    nan_step: int | None = None,
+    hang_step: int | None = None,
+    die_step: int | None = None,
+) -> DexJocoVecEnv:
+    factory = FakeFactory(SPEC, success_step, nan_step, hang_step, die_step)
+    return DexJocoVecEnv(factory, sys.executable, NUM_ENVS, RUN_SEED)
 
 
 @pytest.fixture
@@ -173,3 +179,50 @@ def test_a_failed_construction_stops_the_workers_already_started(monkeypatch: py
     with pytest.raises(OSError, match="second worker"):
         make_pool()
     assert started[0].returncode is not None
+
+
+def test_a_worker_that_dies_mid_step_is_reported_with_its_exit_code_and_the_pool_is_then_closed() -> None:
+    env = make_pool(die_step=2)
+    env.reset()
+    env.step(zero_actions())
+    with pytest.raises(RuntimeError, match=f"exited with code {DIE_EXIT_CODE}"):
+        env.step(zero_actions())
+    with pytest.raises(RuntimeError, match="pool is closed"):
+        env.step(zero_actions())  # no reply of the failed step is left to be read as this step's
+
+
+def test_a_hung_worker_ends_in_a_timeout_and_the_pool_is_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pool_module, "REPLY_TIMEOUT_S", SHORT_CLOSE_TIMEOUT_S)
+    monkeypatch.setattr(pool_module, "CLOSE_TIMEOUT_S", SHORT_CLOSE_TIMEOUT_S)
+    env = make_pool(hang_step=1)
+    processes = list(env._processes)  # pyright: ignore[reportPrivateUsage]
+    env.reset()
+    with pytest.raises(TimeoutError, match="hung"):
+        env.step(zero_actions())
+    assert all(process.returncode is not None for process in processes)
+    with pytest.raises(RuntimeError, match="pool is closed"):
+        env.reset()
+
+
+def test_sending_to_a_dead_worker_gives_the_same_error_as_reading_from_one() -> None:
+    with make_pool() as env:
+        env.reset()
+        process = env._processes[0]  # pyright: ignore[reportPrivateUsage]
+        process.kill()
+        process.wait()
+        with pytest.raises(RuntimeError, match="exited with code"):
+            env.step(zero_actions())
+
+
+def test_stepping_before_the_first_reset_is_refused_by_the_pool(pool: DexJocoVecEnv) -> None:
+    with pytest.raises(RuntimeError, match="reset"):
+        pool.step(zero_actions())
+    pool.reset()
+    pool.step(zero_actions())  # the workers are still alive
+
+
+def test_a_reply_of_the_wrong_type_is_an_error_naming_both_types(pool: DexJocoVecEnv) -> None:
+    pool.reset()
+    pool._send(0, Command.RESET, b"")  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(RuntimeError, match="bytes.*StepReply"):
+        pool._receive(0, StepReply)  # pyright: ignore[reportPrivateUsage]

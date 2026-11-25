@@ -1,5 +1,7 @@
 """A simulation without mujoco that follows the worker protocol, for fast tests of everything around it."""
 
+import os
+import time
 from dataclasses import dataclass
 
 import numpy as np
@@ -20,15 +22,26 @@ FAKE_START_DISTANCE = 10.0
 FAKE_HEIGHT_PER_STEP = 0.1
 FAKE_LIFT_PER_STEP = 0.01
 FOOD_IN_BUCKET_STEP = 3
+HANG_S = 3600.0  # "forever" for a test; the pool kills the worker
+DIE_EXIT_CODE = 7
 
 
 class FakeSimulation:
     """Observation: [scene seed, episode step, first hand target, first TCP delta], as sent by the worker."""
 
-    def __init__(self, spec: TaskSpec, success_step: int | None, nan_step: int | None) -> None:
+    def __init__(
+        self,
+        spec: TaskSpec,
+        success_step: int | None,
+        nan_step: int | None,
+        hang_step: int | None,
+        die_step: int | None,
+    ) -> None:
         self.spec = spec
         self._success_step = success_step
         self._nan_step = nan_step
+        self._hang_step = hang_step
+        self._die_step = die_step
         self._seed = 0
         self._steps = 0
 
@@ -39,6 +52,10 @@ class FakeSimulation:
 
     def step(self, action: dict[str, NDArray[np.float64]]) -> SimStep:
         self._steps += 1
+        if self._steps == self._die_step:
+            os._exit(DIE_EXIT_CODE)  # the process vanishes without a reply, as a crashed simulator does
+        if self._steps == self._hang_step:
+            time.sleep(HANG_S)
         if self._steps == self._nan_step:
             raise SimulationDiverged("fake non-finite state")
         right = action["right"]
@@ -60,6 +77,8 @@ class FakeFactory:
     spec: TaskSpec
     success_step: int | None = None
     nan_step: int | None = None
+    hang_step: int | None = None
+    die_step: int | None = None
 
     def __call__(self) -> Simulation:
-        return FakeSimulation(self.spec, self.success_step, self.nan_step)
+        return FakeSimulation(self.spec, self.success_step, self.nan_step, self.hang_step, self.die_step)

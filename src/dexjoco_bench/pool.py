@@ -11,7 +11,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from multiprocessing.connection import Connection
-from typing import Any
+from typing import Any, TypeVar
 
 import numpy as np
 import torch
@@ -31,6 +31,8 @@ SINGLE_THREAD_ENV = {name: "1" for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THR
 REPLY_TIMEOUT_S = 300.0
 CLOSE_TIMEOUT_S = 10.0
 DEFAULT_REWARD = SuccessReward()
+
+Reply = TypeVar("Reply")
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,10 +79,12 @@ class DexJocoVecEnv:
         self.total_env_steps = 0
         self._connections: list[Connection] = []
         self._processes: list[subprocess.Popen[bytes]] = []
+        self._closed = False
+        self._episode_started = [False] * num_envs
         try:
             for worker_id in range(num_envs):
                 self._start_worker(python, WorkerJob(factory, reward, worker_id, run_seed))
-            specs: list[TaskSpec] = [self._receive(i) for i in range(num_envs)]
+            specs = [self._receive(i, TaskSpec) for i in range(num_envs)]
             if any(spec != specs[0] for spec in specs):
                 raise RuntimeError("The workers built different task specs; they must all run the same factory.")
         except BaseException:
@@ -98,28 +102,36 @@ class DexJocoVecEnv:
                 "DexJocoVecEnv.reset takes no seed or options: scene seeds follow from the run seed given at "
                 "construction. Call reset() without arguments."
             )
-        for connection in self._connections:
-            connection.send((Command.RESET, b""))
-        observations = [from_wire(self._receive(i)) for i in range(self.num_envs)]
+        self._require_open()
+        for worker_id in range(self.num_envs):
+            self._send(worker_id, Command.RESET, b"")
+        observations = [from_wire(self._receive(i, bytes)) for i in range(self.num_envs)]
+        self._episode_started = [True] * self.num_envs
         return self._tensor(observations), {}
 
     def reset_env(self, worker_id: int, scene_seed: int) -> NDArray[np.float32]:
         """Start a new episode of one env in the given scene (evaluation); training scenes come from `reset`/`step`."""
-        self._connections[worker_id].send((Command.RESET_TO_SCENE, scene_seed))
-        return from_wire(self._receive(worker_id)).copy()
+        self._require_open()
+        self._send(worker_id, Command.RESET_TO_SCENE, scene_seed)
+        observation = from_wire(self._receive(worker_id, bytes)).copy()
+        self._episode_started[worker_id] = True
+        return observation
 
     def step(
         self, actions: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, dict[str, Any]]:
+        self._require_open()
+        if not all(self._episode_started):
+            raise RuntimeError("step() before reset(): call reset() first, or reset_env() for every env.")
         if actions.shape != (self.num_envs, self.action_dim) or not bool(torch.isfinite(actions).all()):
             raise ValueError(
                 f"Actions must be finite with shape ({self.num_envs}, {self.action_dim}), got shape "
                 f"{tuple(actions.shape)}. Check the policy output for NaN."
             )
         rows = np.asarray(actions.detach().to("cpu", torch.float32), dtype=np.float32)
-        for connection, row in zip(self._connections, rows, strict=True):
-            connection.send((Command.STEP, row.tobytes()))
-        replies: list[StepReply] = [self._receive(i) for i in range(self.num_envs)]
+        for worker_id, row in enumerate(rows):
+            self._send(worker_id, Command.STEP, row.tobytes())
+        replies = [self._receive(i, StepReply) for i in range(self.num_envs)]
 
         obs_rows = [from_wire(r.observation) for r in replies]
         final_rows = [
@@ -171,6 +183,7 @@ class DexJocoVecEnv:
         for connection in self._connections:
             connection.close()
         self._connections, self._processes = [], []
+        self._closed = True
 
     def _start_worker(self, python: str, job: WorkerJob) -> None:
         parent, child = socket.socketpair()
@@ -182,18 +195,47 @@ class DexJocoVecEnv:
         self._connections.append(connection)
         self._processes.append(process)
 
-    def _receive(self, worker_id: int) -> Any:
+    def _require_open(self) -> None:
+        if self._closed:
+            raise RuntimeError(
+                "The pool is closed: a worker failed or close() was called. Replies of the failed call may be "
+                "unread, so the pool is not reused; create a new DexJocoVecEnv."
+            )
+
+    def _send(self, worker_id: int, command: Command, payload: object) -> None:
+        try:
+            self._connections[worker_id].send((command, payload))
+        except OSError:
+            raise self._worker_lost(worker_id) from None
+
+    def _receive(self, worker_id: int, expected: type[Reply]) -> Reply:
+        """The next reply of one worker; any failure closes the pool, since the other workers' replies are unread."""
         connection = self._connections[worker_id]
         if not connection.poll(REPLY_TIMEOUT_S):
-            raise TimeoutError(f"Worker {worker_id} sent nothing for {REPLY_TIMEOUT_S} s; it is probably hung.")
+            self.close()
+            raise TimeoutError(
+                f"Worker {worker_id} sent nothing for {REPLY_TIMEOUT_S} s; it is probably hung. The pool is closed."
+            )
         try:
-            return connection.recv()
+            reply = connection.recv()
         except EOFError:
-            code = self._processes[worker_id].wait(CLOSE_TIMEOUT_S)
+            raise self._worker_lost(worker_id) from None
+        if not isinstance(reply, expected):
+            self.close()
             raise RuntimeError(
-                f"Worker {worker_id} exited with code {code}; its traceback is in this process's stderr. If it is an "
-                "import error, `python` is not the interpreter of the environment that has dexjoco_bench and mujoco."
-            ) from None
+                f"Worker {worker_id} sent a {type(reply).__name__}, expected a {expected.__name__}: pool and worker "
+                "are out of step. The pool is closed."
+            )
+        return reply
+
+    def _worker_lost(self, worker_id: int) -> RuntimeError:
+        process = self._processes[worker_id]
+        self.close()
+        return RuntimeError(
+            f"Worker {worker_id} exited with code {process.returncode}; its traceback is in this process's stderr. "
+            "If it is an import error, `python` is not the interpreter of the environment that has dexjoco_bench "
+            "and mujoco. The pool is closed."
+        )
 
     def _tensor(self, rows: list[NDArray[np.float32]]) -> torch.Tensor:
         return torch.as_tensor(np.stack(rows), device=self.device)
