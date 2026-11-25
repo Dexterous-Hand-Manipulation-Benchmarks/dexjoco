@@ -60,8 +60,14 @@ Adapter contract:
 - A transition whose `info["log"]["nan"]` is 1 (the simulation diverged) must be dropped by the adapter and not
   stored in a replay buffer: its observation is the last finite one, so it would be a terminal self-loop with
   reward 0.
-- The discount is `env.spec.gamma`, defined once as `GAMMA` in `mujoco_sim.py`. Adapters read it from the spec
-  and do not set their own (for a distributional critic, choose the return range from it).
+- The discount is `env.spec.gamma`, defined once per task in `upstream_tasks.py` (0.997 for `pick_bucket`, 0.998 for
+  `bimanual_microwave_cook`, whose demos are longer). Adapters read it from the spec and do not set their own (for a
+  distributional critic, choose the return range from it).
+
+Tasks with an observation layout: `pick_bucket` (right arm, observation 77) and `bimanual_microwave_cook` (both arms,
+observation 108, action 24 = right then left, each side 6 TCP deltas and 6 hand targets); both with the Inspire hand.
+In every per-side block the right side comes first. The privileged blocks hold the object state (the microwave task:
+hot dog pose and velocity, door angle and velocity, the microwave's position, which varies with the table height).
 
 ## Evaluation and the floor check
 
@@ -69,10 +75,12 @@ Adapter contract:
 150 scene seeds `10_000_000 + task index * 1000 + i` and policy seeds 17 to 166, read from upstream's
 `eval_protocol.json`) with a deterministic policy, each episode to its first success or the horizon. The result holds
 per-episode success, time to success, return and progress, and the success rate with its binomial standard error.
-`info["log"]` carries the same progress at the end of every training episode: `min_hand_food_distance`,
-`max_food_height`, `food_in_bucket`, `max_bucket_lift` (NaN where no episode ended).
+`info["log"]` carries the same progress at the end of every training episode, under the names in `env.spec.progress`
+(NaN where no episode ended). Pick bucket: `min_hand_food_distance`, `max_food_height`, `food_in_bucket`,
+`max_bucket_lift`. Microwave: `max_door_angle` (rad), `hot_dog_inside` and `button_contact` (flags: at any step of the
+episode).
 
-`uv run python scripts/floor_check.py --scenes 10` plays the constant policy that holds the home posture; it must not
+`uv run python scripts/floor_check.py --task bimanual_microwave_cook --scenes 5` plays the constant policy that holds the home posture; it must not
 succeed.
 
 ## Tests
