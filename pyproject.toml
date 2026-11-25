@@ -12,7 +12,12 @@ dependencies = [
     "gymnasium==1.0.0",
     "mujoco==3.4.0",
     "numpy==1.26.4",
+    # scipy 1.15 wheels fail to load on macOS 27 (same cap as in the benchmark umbrella).
+    "scipy<1.15",
 ]
+
+[project.scripts]
+dexjoco-bench-setup = "dexjoco_bench.setup:main"
 
 [dependency-groups]
 dev = ["pytest", "ruff", "basedpyright"]
@@ -33,6 +38,10 @@ markers = ["sim: builds MuJoCo scenes (slow, about 2 GB RAM each)"]
 
 [tool.ruff]
 line-length = 100
+extend-exclude = ["upstream"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
 
 [tool.basedpyright]
 include = ["src", "tests"]

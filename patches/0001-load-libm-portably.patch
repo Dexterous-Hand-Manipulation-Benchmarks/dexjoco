@@ -1,0 +1,20 @@
+diff --git a/simulator/dexjoco/numerics.py b/simulator/dexjoco/numerics.py
+index a03f539..534fd60 100644
+--- a/simulator/dexjoco/numerics.py
++++ b/simulator/dexjoco/numerics.py
+@@ -5,13 +5,14 @@ Intel SVML, as vendored by NumPy 1.26.4. Copyright (C) 2023 Intel Corporation.
+ SPDX-License-Identifier: BSD-3-Clause. See licenses/third_party/numpy_svml/.
+ """
+ import ctypes
++import ctypes.util
+ import math
+ 
+ import numpy as np
+ 
+ # Explicit, correctly rounded fused multiply-add avoids NumPy's CPU-dependent
+ # choice between SVML and the system asin. No AVX-512 or compiler is required.
+-_libm = ctypes.CDLL('libm.so.6')
++_libm = ctypes.CDLL(ctypes.util.find_library('m'))
+ _fma = _libm.fma
+ _fma.argtypes = (ctypes.c_double, ctypes.c_double, ctypes.c_double)
+ _fma.restype = ctypes.c_double
