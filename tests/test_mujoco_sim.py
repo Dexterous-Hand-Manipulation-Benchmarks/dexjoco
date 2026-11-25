@@ -12,9 +12,9 @@ import torch
 from numpy.typing import NDArray
 
 from dexjoco_bench.action_map import from_native_hand, to_native
+from dexjoco_bench.eval_protocol import EVALUATION_DIR, load_protocol
 from dexjoco_bench.mujoco_sim import (
     DIVERGENCE_WARNINGS,
-    EVALUATION_DIR,
     MujocoSimulation,
     address,
     reserved_scene_seeds,
@@ -138,7 +138,7 @@ def test_random_actions_cover_the_whole_control_range_and_the_floor_policy_is_mi
 
 
 def test_reserved_seeds_cover_the_official_test_smoke_and_demo_scenes(simulation: MujocoSimulation) -> None:
-    protocol = json.loads((EVALUATION_DIR / "eval_protocol.json").read_text())
+    protocol = load_protocol()
     policy = SeedPolicy(reserved_scene_seeds(), train_start=simulation.spec.seeds.train_start, train_width=1)
     official = [seed for seeds in protocol["test_scene_seeds"].values() for seed in seeds]
     assert all(policy.is_excluded(seed) for seed in official)

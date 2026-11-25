@@ -6,7 +6,6 @@ This module reads upstream's private attributes (`SimEnvInternals`): upstream ha
 # pyright: reportPrivateUsage=false
 
 import importlib
-import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
@@ -15,8 +14,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from dexjoco_bench.eval_protocol import load_protocol
 from dexjoco_bench.progress import ProgressSample
-from dexjoco_bench.setup import UPSTREAM
 from dexjoco_bench.simulation import SimStep, SimulationDiverged
 from dexjoco_bench.spec import (
     ActionLayout,
@@ -39,7 +38,6 @@ GAMMA = 0.997
 # below 200,000); SeedPolicy refuses a start that overlaps one.
 TRAIN_SEED_START = 100_000_000
 TRAIN_SEED_WIDTH = 1_000_000_000  # numpy seeds must stay below 2**32
-EVALUATION_DIR = UPSTREAM / "evaluation"
 # MjData fields that determine the state; the observation is computed on a copy (evaluation/runtime.py observation()).
 SIMULATION_STATE_FIELDS = ("qpos", "qvel", "act", "ctrl", "mocap_pos", "mocap_quat", "qacc_warmstart")
 # MuJoCo resets bad states to the model's defaults itself (upstream does not set mjDSBL_AUTORESET) and only counts a
@@ -64,7 +62,7 @@ OBJECTS = {"pick_bucket": TaskObjects(free=("bucket_root", "boxed_food_0_freejoi
 
 def reserved_scene_seeds() -> tuple[tuple[int, int], ...]:
     """Half-open seed ranges that training must not use: official test scenes, smoke runs and demo scenes."""
-    protocol = json.loads((EVALUATION_DIR / "eval_protocol.json").read_text())
+    protocol = load_protocol()
     planned = importlib.import_module("dexjoco.benchmark6.protocol").planned_scenes()
     smoke_start: int = protocol["smoke_seed_base"]
     smoke_stop = smoke_start + 100 * len(protocol["tasks"])  # smoke.py: base + 100 * task index + hand index
