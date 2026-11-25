@@ -60,6 +60,8 @@ Adapter contract:
 - A transition whose `info["log"]["nan"]` is 1 (the simulation diverged) must be dropped by the adapter and not
   stored in a replay buffer: its observation is the last finite one, so it would be a terminal self-loop with
   reward 0.
+- The discount is `env.spec.gamma`, defined once as `GAMMA` in `mujoco_sim.py`. Adapters read it from the spec
+  and do not set their own (for a distributional critic, choose the return range from it).
 
 ## Tests
 
