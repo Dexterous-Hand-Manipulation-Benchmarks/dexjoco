@@ -1,0 +1,124 @@
+diff --git a/simulator/dexjoco/sim/envs/panda_bimanual_microwave_cook_env.py b/simulator/dexjoco/sim/envs/panda_bimanual_microwave_cook_env.py
+index 09f4b37..0226d6e 100644
+--- a/simulator/dexjoco/sim/envs/panda_bimanual_microwave_cook_env.py
++++ b/simulator/dexjoco/sim/envs/panda_bimanual_microwave_cook_env.py
+@@ -193,12 +193,6 @@ class PandaBimanualMicrowaveCookGymEnv(MujocoGymEnv):
+             dtype=np.float32,
+         )
+ 
+-        self._viewer = MujocoRenderer(self.model, self.data)
+-        try:
+-            self._viewer.render(self.render_mode)
+-        except Exception:
+-            pass
+-
+         self._front_camera_id = int(self._model.camera("back").id)
+         self._ego_left_camera_id = self._get_cam_id_by_name("left")
+         self._ego_right_camera_id = self._get_cam_id_by_name("right")
+@@ -331,15 +325,21 @@ class PandaBimanualMicrowaveCookGymEnv(MujocoGymEnv):
+         random_camera_idx = random.randint(0, self._num_preset_cameras - 1)
+         self._apply_random_camera_to_front(random_camera_idx)
+ 
++    def _get_viewer(self):
++        """Create the renderer on first use, so a headless env never opens a GL context."""
++        if self._viewer is None:
++            self._viewer = MujocoRenderer(self.model, self.data)
++        return self._viewer
++
+     def _prime_rgb_array_renderer(self):
+         """Discard one offscreen frame per camera to avoid stale first-reset images."""
+-        self._viewer.render(render_mode="rgb_array", camera_id=self._wrist_left_camera_id)
+-        self._viewer.render(render_mode="rgb_array", camera_id=self._wrist_right_camera_id)
+-        self._viewer.render(render_mode="rgb_array", camera_id=self._front_camera_id)
++        self._get_viewer().render(render_mode="rgb_array", camera_id=self._wrist_left_camera_id)
++        self._get_viewer().render(render_mode="rgb_array", camera_id=self._wrist_right_camera_id)
++        self._get_viewer().render(render_mode="rgb_array", camera_id=self._front_camera_id)
+         if self._ego_left_camera_id >= 0:
+-            self._viewer.render(render_mode="rgb_array", camera_id=self._ego_left_camera_id)
++            self._get_viewer().render(render_mode="rgb_array", camera_id=self._ego_left_camera_id)
+         if self._ego_right_camera_id >= 0:
+-            self._viewer.render(render_mode="rgb_array", camera_id=self._ego_right_camera_id)
++            self._get_viewer().render(render_mode="rgb_array", camera_id=self._ego_right_camera_id)
+ 
+     def _apply_random_camera_to_front(self, camera_idx):
+         camera = self._camera_params[camera_idx]
+@@ -689,7 +689,7 @@ class PandaBimanualMicrowaveCookGymEnv(MujocoGymEnv):
+         # ---- human rendering ----
+         if self.render_mode == "human":
+             try:
+-                self._viewer.render("human")
++                self._get_viewer().render("human")
+             except Exception:
+                 pass
+                 # print("[Warning] human render failed:", e)
+@@ -725,7 +725,7 @@ class PandaBimanualMicrowaveCookGymEnv(MujocoGymEnv):
+         rendered_frames = []
+         for cam_id in self.camera_id:
+             if cam_id >= 0:
+-                rendered_frames.append(self._viewer.render(render_mode="rgb_array", camera_id=cam_id))
++                rendered_frames.append(self._get_viewer().render(render_mode="rgb_array", camera_id=cam_id))
+             else:
+                 rendered_frames.append(None)
+         return rendered_frames
+diff --git a/simulator/dexjoco/sim/envs/panda_pick_bucket_inspire_base_env.py b/simulator/dexjoco/sim/envs/panda_pick_bucket_inspire_base_env.py
+index 4eaa27f..e4ebb60 100644
+--- a/simulator/dexjoco/sim/envs/panda_pick_bucket_inspire_base_env.py
++++ b/simulator/dexjoco/sim/envs/panda_pick_bucket_inspire_base_env.py
+@@ -194,12 +194,6 @@ class PandaPickBucketGymEnv(MujocoGymEnv):
+             dtype=np.float32,
+         )
+ 
+-        self._viewer = MujocoRenderer(self.model, self.data)
+-        try:
+-            self._viewer.render(self.render_mode)
+-        except Exception:
+-            pass
+-
+         self._front_camera_id = self._get_cam_id_by_name("front")
+         self._ego_left_camera_id = self._get_cam_id_by_name("left")
+         self._ego_right_camera_id = self._get_cam_id_by_name("right")
+@@ -322,16 +316,22 @@ class PandaPickBucketGymEnv(MujocoGymEnv):
+         random_camera_idx = random.randint(0, self._num_preset_cameras - 1)
+         self._apply_random_camera_to_front(random_camera_idx)
+ 
++    def _get_viewer(self):
++        """Create the renderer on first use, so a headless env never opens a GL context."""
++        if self._viewer is None:
++            self._viewer = MujocoRenderer(self.model, self.data)
++        return self._viewer
++
+     def _prime_rgb_array_renderer(self):
+         """Discard one offscreen frame per camera to avoid stale first-reset images."""
+-        self._viewer.render(render_mode="rgb_array", camera_id=self._wrist_camera_id)
+-        self._viewer.render(render_mode="rgb_array", camera_id=self._front_camera_id)
++        self._get_viewer().render(render_mode="rgb_array", camera_id=self._wrist_camera_id)
++        self._get_viewer().render(render_mode="rgb_array", camera_id=self._front_camera_id)
+         if self._ego_left_camera_id >= 0:
+-            self._viewer.render(
++            self._get_viewer().render(
+                 render_mode="rgb_array", camera_id=self._ego_left_camera_id
+             )
+         if self._ego_right_camera_id >= 0:
+-            self._viewer.render(
++            self._get_viewer().render(
+                 render_mode="rgb_array", camera_id=self._ego_right_camera_id
+             )
+ 
+@@ -624,7 +624,7 @@ class PandaPickBucketGymEnv(MujocoGymEnv):
+             terminated = True
+ 
+         if self.render_mode == "human":
+-            self._viewer.render(self.render_mode)
++            self._get_viewer().render(self.render_mode)
+         dt = time.time() - start_time
+         # if self.intervened:
+         time.sleep(max(0, (1.0 / self.hz) - dt))
+@@ -652,7 +652,7 @@ class PandaPickBucketGymEnv(MujocoGymEnv):
+         rendered_frames = []
+         for cam_id in self.camera_id:
+             rendered_frames.append(
+-                self._viewer.render(render_mode="rgb_array", camera_id=cam_id)
++                self._get_viewer().render(render_mode="rgb_array", camera_id=cam_id)
+             )
+         return rendered_frames
+ 
