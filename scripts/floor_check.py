@@ -27,8 +27,8 @@ def table(result: EvaluationResult) -> str:
         p = e.progress
         rows.append(
             f"{e.scene.scene_seed:>10} {e.success!s:>7} {e.steps:>5} {e.episode_return:>6.1f} "
-            f"{p.min_hand_food_distance:>17.3f} {p.max_food_height:>14.3f} {p.food_in_bucket!s:>9} "
-            f"{p.max_bucket_lift:>12.3f} {e.end_cause.name:>8}"
+            f"{p['min_hand_food_distance']:>17.3f} {p['max_food_height']:>14.3f} {p['food_in_bucket'] == 1.0!s:>9} "
+            f"{p['max_bucket_lift']:>12.3f} {e.end_cause.name:>8}"
         )
     rows.append(
         f"{len(result.episodes)} scenes: success {result.success_rate:.0%} +- {result.standard_error:.0%} "

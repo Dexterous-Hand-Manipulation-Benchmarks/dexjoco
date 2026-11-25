@@ -50,7 +50,7 @@ def test_the_constant_home_policy_never_succeeds_on_two_scenes(floor: Evaluation
 def test_progress_of_the_floor_episodes_is_finite_and_plausible(floor: EvaluationResult) -> None:
     for episode in floor.episodes:
         p = episode.progress
-        assert all(map(math.isfinite, (p.min_hand_food_distance, p.max_food_height, p.max_bucket_lift)))
-        assert 0.0 < p.min_hand_food_distance < MAX_PLAUSIBLE_DISTANCE
-        assert 0.0 < p.max_food_height < MAX_PLAUSIBLE_HEIGHT
-        assert not p.food_in_bucket and p.max_bucket_lift < RESTING_LIFT_BOUND
+        assert all(map(math.isfinite, p.values()))
+        assert 0.0 < p["min_hand_food_distance"] < MAX_PLAUSIBLE_DISTANCE
+        assert 0.0 < p["max_food_height"] < MAX_PLAUSIBLE_HEIGHT
+        assert p["food_in_bucket"] == 0.0 and p["max_bucket_lift"] < RESTING_LIFT_BOUND

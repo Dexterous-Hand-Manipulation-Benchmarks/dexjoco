@@ -23,6 +23,21 @@ class EndSemantics(Enum):
     SUCCESS_TERMINATES_HORIZON_TRUNCATES = "success_terminates_horizon_truncates"
 
 
+class Aggregate(Enum):
+    """How the per-step values of a progress measure become one value per episode."""
+
+    MIN = "min"
+    MAX = "max"  # also "at any step" for a flag that is 0 or 1
+
+
+@dataclass(frozen=True, slots=True)
+class ProgressMeasure:
+    """A per-step quantity of the task that shows progress without success; logged once per episode under `name`."""
+
+    name: str
+    aggregate: Aggregate
+
+
 @dataclass(frozen=True, slots=True)
 class SideActionLayout:
     """The actions of one arm with its hand: 6 TCP deltas, then one absolute target per hand actuator.
@@ -130,4 +145,5 @@ class TaskSpec:
     end_semantics: EndSemantics
     action: ActionLayout
     observation: ObservationLayout
+    progress: tuple[ProgressMeasure, ...]
     seeds: SeedPolicy

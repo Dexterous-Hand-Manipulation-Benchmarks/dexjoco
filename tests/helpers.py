@@ -4,7 +4,7 @@ from typing import cast
 
 import torch
 
-from dexjoco_bench.fake_sim import FAKE_OBS_DIM
+from dexjoco_bench.fake_sim import FAKE_MEASURES, FAKE_OBS_DIM
 from dexjoco_bench.spec import (
     ActionLayout,
     EndSemantics,
@@ -40,6 +40,7 @@ def fake_spec(
         end_semantics=EndSemantics.SUCCESS_TERMINATES_HORIZON_TRUNCATES,
         action=ActionLayout((side,), FAKE_MAX_TRANSLATION, FAKE_MAX_ROTATION),
         observation=ObservationLayout((ObsBlock("state", FAKE_OBS_DIM, privileged=False),), state_mask=(True,)),
+        progress=FAKE_MEASURES,
         seeds=SeedPolicy(FAKE_EXCLUDED, FAKE_TRAIN_START, FAKE_TRAIN_WIDTH),
     )
 

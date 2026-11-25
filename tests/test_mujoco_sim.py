@@ -175,11 +175,11 @@ MAX_PLAUSIBLE_DISTANCE = 2.0  # metres; the whole workspace is well inside
 
 def test_progress_after_a_few_steps_is_finite_and_plausible(simulation: MujocoSimulation) -> None:
     simulation.reset(simulation.spec.seeds.train_start + 6)
-    progress = [simulation.step(zero_action(simulation)) for _ in range(5)][-1].progress
-    assert all(np.isfinite([progress.hand_food_distance, progress.food_height, progress.bucket_lift]))
-    assert 0.0 < progress.hand_food_distance < MAX_PLAUSIBLE_DISTANCE
-    assert 0.0 < progress.food_height < MAX_PLAUSIBLE_DISTANCE
-    assert not progress.food_in_bucket and abs(progress.bucket_lift) < RESTING_LIFT_BOUND
+    distance, height, in_bucket, lift = [simulation.step(zero_action(simulation)) for _ in range(5)][-1].progress
+    assert all(np.isfinite([distance, height, lift]))
+    assert 0.0 < distance < MAX_PLAUSIBLE_DISTANCE
+    assert 0.0 < height < MAX_PLAUSIBLE_DISTANCE
+    assert not in_bucket and abs(lift) < RESTING_LIFT_BOUND
 
 
 def test_progress_agrees_with_upstreams_success_predicate_for_a_raised_bucket_with_food_inside(
@@ -195,6 +195,6 @@ def test_progress_agrees_with_upstreams_success_predicate_for_a_raised_bucket_wi
     corners = data.site_xpos[simulation._bucket_corners]  # pyright: ignore[reportPrivateUsage]
     data.qpos[address(food.qposadr) : address(food.qposadr) + 3] = corners.mean(axis=0)
     mujoco.mj_forward(model, data)
-    progress = simulation._progress()  # pyright: ignore[reportPrivateUsage]
+    _, _, in_bucket, lift = simulation._progress()  # pyright: ignore[reportPrivateUsage]
     assert env._compute_success()
-    assert progress.food_in_bucket and progress.bucket_lift == pytest.approx(RAISED, abs=LIFT_TOLERANCE)
+    assert in_bucket == 1.0 and lift == pytest.approx(RAISED, abs=LIFT_TOLERANCE)

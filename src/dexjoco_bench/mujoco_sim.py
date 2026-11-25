@@ -19,9 +19,11 @@ from dexjoco_bench.progress import ProgressSample
 from dexjoco_bench.simulation import NativeAction, SimStep, SimulationDiverged
 from dexjoco_bench.spec import (
     ActionLayout,
+    Aggregate,
     EndSemantics,
     ObsBlock,
     ObservationLayout,
+    ProgressMeasure,
     SeedPolicy,
     SideActionLayout,
     TaskSpec,
@@ -52,6 +54,12 @@ DIVERGENCE_WARNINGS = (
 # Upstream's success predicate (base env :637-646): the food sensor and the eight corner sites of the bucket.
 FOOD_SENSOR = "boxed_food_0_pos"
 BUCKET_CORNER_SITES = tuple(f"bucket_ref_{i}" for i in range(8))
+BUCKET_MEASURES = (
+    ProgressMeasure("min_hand_food_distance", Aggregate.MIN),  # tool centre point to the food
+    ProgressMeasure("max_food_height", Aggregate.MAX),  # world z of the food
+    ProgressMeasure("food_in_bucket", Aggregate.MAX),  # upstream's `inside` test of its success predicate
+    ProgressMeasure("max_bucket_lift", Aggregate.MAX),  # rise of the bucket bottom since reset; success: 0.15
+)
 FREE_POSE_DIM = 7  # position and quaternion w, x, y, z
 FREE_VELOCITY_DIM = 6  # linear, then angular in the world frame
 
@@ -134,11 +142,12 @@ class MujocoSimulation:
         food = np.array(data.sensor(FOOD_SENSOR).data, dtype=np.float64)
         corners = np.array(data.site_xpos[self._bucket_corners], dtype=np.float64)
         bottom_rise = data.site_xpos[env._bucket_bottom_site_ids, 2] - env._bucket_bottom_z0
-        return ProgressSample(
-            hand_food_distance=float(np.linalg.norm(data.site_xpos[env._tcp_sites[SIDE]] - food)),
-            food_height=float(food[2]),
-            food_in_bucket=bool(np.all(food >= corners.min(axis=0)) and np.all(food <= corners.max(axis=0))),
-            bucket_lift=float(bottom_rise.min()),
+        in_bucket = np.all(food >= corners.min(axis=0)) and np.all(food <= corners.max(axis=0))
+        return (
+            float(np.linalg.norm(data.site_xpos[env._tcp_sites[SIDE]] - food)),
+            float(food[2]),
+            float(in_bucket),
+            float(bottom_rise.min()),
         )
 
     def warning_count(self, warning: Any) -> int:
@@ -188,6 +197,7 @@ class MujocoSimulation:
             end_semantics=EndSemantics.SUCCESS_TERMINATES_HORIZON_TRUNCATES,
             action=ActionLayout((side,), env._translation_bound, env._rotation_bound),
             observation=ObservationLayout(blocks, tuple(bool(used) for used in mask)),
+            progress=BUCKET_MEASURES,
             seeds=SeedPolicy(reserved_scene_seeds(), TRAIN_SEED_START, TRAIN_SEED_WIDTH),
         )
 

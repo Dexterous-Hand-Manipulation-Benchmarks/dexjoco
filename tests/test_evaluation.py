@@ -9,10 +9,9 @@ import torch
 
 from dexjoco_bench.eval_protocol import EvalScene, eval_scenes
 from dexjoco_bench.evaluation import EpisodeResult, EvaluationResult, evaluate
-from dexjoco_bench.fake_sim import FOOD_IN_BUCKET_STEP, SCENE_SEED_ENTRY, FakeFactory
+from dexjoco_bench.fake_sim import FOOD_HEIGHT, FOOD_IN_BUCKET, FOOD_IN_BUCKET_STEP, SCENE_SEED_ENTRY, FakeFactory
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.progress import EpisodeProgress
 
 from .helpers import FAKE_HORIZON, fake_spec
 
@@ -65,7 +64,7 @@ def test_success_records_steps_time_return_and_progress(two_envs: EvaluationResu
     assert (episode.success, episode.steps, episode.end_cause) == (True, SUCCESS_STEP, EndCause.SUCCESS)
     assert episode.time_to_success_s == pytest.approx(SUCCESS_STEP * SPEC.control_dt)
     assert episode.episode_return == 1.0
-    assert episode.progress.food_in_bucket  # the fake puts the food in the bucket at step 3
+    assert episode.progress[FOOD_IN_BUCKET] == 1.0  # the fake puts the food in the bucket at step 3
     assert two_envs.successes == len(SCENES) and two_envs.standard_error == 0.0
     assert two_envs.mean_time_to_success_s == pytest.approx(SUCCESS_STEP * SPEC.control_dt)
 
@@ -85,11 +84,11 @@ def test_an_episode_without_success_runs_to_the_horizon_and_has_no_time_to_succe
 def test_a_diverged_episode_is_a_failure_and_is_counted() -> None:
     result = run(num_envs=2, success_step=None, nan_step=2)
     assert result.diverged == len(SCENES) and result.successes == 0
-    assert result.episodes[0].progress.max_food_height == pytest.approx(0.1)  # step 1 only
+    assert result.episodes[0].progress[FOOD_HEIGHT] == pytest.approx(0.1)  # step 1 only
 
 
 def test_the_binomial_standard_error() -> None:
-    progress = EpisodeProgress(1.0, 1.0, False, 0.0)
+    progress = {FOOD_HEIGHT: 1.0}
     scene = EvalScene(0, 0)
     outcomes = [True, True, True, False]
     result = EvaluationResult(

@@ -1,65 +1,48 @@
-"""Progress measures of the pick bucket task, so that runs without any success can still be told apart.
+"""Progress measures, so that runs without any success can still be told apart.
 
-Stdlib only: the samples are made in the worker's simulation and travel to the method side as plain floats.
+Stdlib only: the samples are made in the worker's simulation and travel to the method side as plain floats. Which
+measures a task has is part of its `TaskSpec` (`spec.progress`); a flag is a measure that is 0 or 1 and aggregated by
+its maximum ("at any step").
 """
 
 import math
-from dataclasses import dataclass
+from collections.abc import Sequence
 
-# Keys of the per-episode progress in `info["log"]`, one source of truth for the pool, the tests and the scripts.
-LOG_HAND_FOOD_DISTANCE = "min_hand_food_distance"
-LOG_FOOD_HEIGHT = "max_food_height"
-LOG_FOOD_IN_BUCKET = "food_in_bucket"
-LOG_BUCKET_LIFT = "max_bucket_lift"
-PROGRESS_LOG_KEYS = (LOG_HAND_FOOD_DISTANCE, LOG_FOOD_HEIGHT, LOG_FOOD_IN_BUCKET, LOG_BUCKET_LIFT)
+from dexjoco_bench.spec import Aggregate, ProgressMeasure
 
-
-@dataclass(frozen=True, slots=True)
-class ProgressSample:
-    """The task state after one step, in metres."""
-
-    hand_food_distance: float  # from the tool centre point of the hand to the food
-    food_height: float  # world z of the food
-    food_in_bucket: bool  # upstream's `inside` test of its success predicate
-    bucket_lift: float  # smallest rise of the bucket's bottom sites since reset: upstream's success needs >= 0.15
+# One value per measure after one step, in the order of `spec.progress`.
+ProgressSample = tuple[float, ...]
+# The aggregate of one episode per measure name: the keys of the per-episode progress in `info["log"]`.
+EpisodeProgress = dict[str, float]
 
 
-@dataclass(frozen=True, slots=True)
-class EpisodeProgress:
-    """The best value of each measure over one episode; NaN where the episode had no step."""
-
-    min_hand_food_distance: float
-    max_food_height: float
-    food_in_bucket: bool  # true if the food was in the bucket at any step
-    max_bucket_lift: float
-
-    def as_log(self) -> dict[str, float]:
-        return {
-            LOG_HAND_FOOD_DISTANCE: self.min_hand_food_distance,
-            LOG_FOOD_HEIGHT: self.max_food_height,
-            LOG_FOOD_IN_BUCKET: float(self.food_in_bucket),
-            LOG_BUCKET_LIFT: self.max_bucket_lift,
-        }
+def no_progress(measures: Sequence[ProgressMeasure]) -> EpisodeProgress:
+    """NaN for every measure: no episode ended, or the episode had no step."""
+    return dict.fromkeys((m.name for m in measures), math.nan)
 
 
 class ProgressTracker:
     """Accumulates the samples of one episode."""
 
-    def __init__(self) -> None:
+    def __init__(self, measures: Sequence[ProgressMeasure]) -> None:
+        self._measures = tuple(measures)
         self.reset()
 
     def reset(self) -> None:
         self._samples: list[ProgressSample] = []
 
     def update(self, sample: ProgressSample) -> None:
+        if len(sample) != len(self._measures):
+            raise ValueError(
+                f"A progress sample has {len(sample)} values; the task has {len(self._measures)} measures."
+            )
         self._samples.append(sample)
 
     def summary(self) -> EpisodeProgress:
         if not self._samples:
-            return EpisodeProgress(math.nan, math.nan, False, math.nan)
-        return EpisodeProgress(
-            min_hand_food_distance=min(s.hand_food_distance for s in self._samples),
-            max_food_height=max(s.food_height for s in self._samples),
-            food_in_bucket=any(s.food_in_bucket for s in self._samples),
-            max_bucket_lift=max(s.bucket_lift for s in self._samples),
-        )
+            return no_progress(self._measures)
+        best = {Aggregate.MIN: min, Aggregate.MAX: max}
+        return {
+            measure.name: best[measure.aggregate](sample[i] for sample in self._samples)
+            for i, measure in enumerate(self._measures)
+        }

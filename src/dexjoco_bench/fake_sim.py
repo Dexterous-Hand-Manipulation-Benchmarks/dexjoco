@@ -7,15 +7,24 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from dexjoco_bench.progress import ProgressSample
 from dexjoco_bench.simulation import NativeAction, SimStep, Simulation, SimulationDiverged
-from dexjoco_bench.spec import TaskSpec
+from dexjoco_bench.spec import Aggregate, ProgressMeasure, TaskSpec
 
 SCENE_SEED_ENTRY = 0
 STEP_ENTRY = 1
 FIRST_HAND_TARGET_ENTRY = 2
 FIRST_TCP_DELTA_ENTRY = 3
 FAKE_OBS_DIM = 4
+HAND_FOOD_DISTANCE = "min_hand_food_distance"
+FOOD_HEIGHT = "max_food_height"
+FOOD_IN_BUCKET = "food_in_bucket"
+BUCKET_LIFT = "max_bucket_lift"
+FAKE_MEASURES = (
+    ProgressMeasure(HAND_FOOD_DISTANCE, Aggregate.MIN),
+    ProgressMeasure(FOOD_HEIGHT, Aggregate.MAX),
+    ProgressMeasure(FOOD_IN_BUCKET, Aggregate.MAX),
+    ProgressMeasure(BUCKET_LIFT, Aggregate.MAX),
+)
 # Progress after step n: the distance falls and the food and the bucket rise with n; the food is in the bucket from
 # step FOOD_IN_BUCKET_STEP on.
 FAKE_START_DISTANCE = 10.0
@@ -59,11 +68,11 @@ class FakeSimulation:
         if self._steps == self._nan_step:
             raise SimulationDiverged("fake non-finite state")
         right = action[0]
-        progress = ProgressSample(
-            hand_food_distance=FAKE_START_DISTANCE - self._steps,
-            food_height=FAKE_HEIGHT_PER_STEP * self._steps,
-            food_in_bucket=self._steps >= FOOD_IN_BUCKET_STEP,
-            bucket_lift=FAKE_LIFT_PER_STEP * self._steps,
+        progress = (
+            FAKE_START_DISTANCE - self._steps,
+            FAKE_HEIGHT_PER_STEP * self._steps,
+            float(self._steps >= FOOD_IN_BUCKET_STEP),
+            FAKE_LIFT_PER_STEP * self._steps,
         )
         observation = self._observation(np.array([right[6], right[0]]))
         return SimStep(observation, self._steps == self._success_step, progress)

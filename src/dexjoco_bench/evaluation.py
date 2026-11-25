@@ -16,13 +16,7 @@ from numpy.typing import NDArray
 from dexjoco_bench.eval_protocol import EvalScene
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.progress import (
-    LOG_BUCKET_LIFT,
-    LOG_FOOD_HEIGHT,
-    LOG_FOOD_IN_BUCKET,
-    LOG_HAND_FOOD_DISTANCE,
-    EpisodeProgress,
-)
+from dexjoco_bench.progress import EpisodeProgress
 
 # A deterministic policy on a batch: observations (n, obs_dim) to actions (n, action_dim) in [-1, 1]. Each row must
 # be answered on its own (no state between calls), because the rows of a call are whichever episodes are running.
@@ -125,10 +119,5 @@ def _episode_result(
         time_to_success_s=steps * env.spec.control_dt if cause == EndCause.SUCCESS else None,
         episode_return=episode_return,
         end_cause=cause,
-        progress=EpisodeProgress(
-            min_hand_food_distance=float(log[LOG_HAND_FOOD_DISTANCE][i]),
-            max_food_height=float(log[LOG_FOOD_HEIGHT][i]),
-            food_in_bucket=bool(log[LOG_FOOD_IN_BUCKET][i]),
-            max_bucket_lift=float(log[LOG_BUCKET_LIFT][i]),
-        ),
+        progress={measure.name: float(log[measure.name][i]) for measure in env.spec.progress},
     )

@@ -25,7 +25,7 @@ class Worker:
         self._run_seed = run_seed
         self._episodes = 0
         self._length = 0
-        self._progress = ProgressTracker()
+        self._progress = ProgressTracker(self.spec.progress)
         self._observation: NDArray[np.float64] | None = None
 
     def reset(self) -> NDArray[np.float64]:
