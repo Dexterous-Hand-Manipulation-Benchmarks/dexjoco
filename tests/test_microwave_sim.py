@@ -9,8 +9,10 @@ import pytest
 import torch
 from numpy.typing import NDArray
 
-from dexjoco_bench.action_map import to_native
+from dexjoco_bench.action_map import home_action, to_native
 from dexjoco_bench.eval_protocol import eval_scenes
+from dexjoco_bench.evaluation import constant_policy, evaluate
+from dexjoco_bench.messages import EndCause
 from dexjoco_bench.mujoco_sim import MujocoSimulation
 from dexjoco_bench.pool import DexJocoVecEnv
 from dexjoco_bench.simulation import NativeAction, UpstreamFactory
@@ -158,3 +160,16 @@ def test_a_wrong_number_of_sides_is_refused(simulation: MujocoSimulation) -> Non
     action: NDArray[np.float64] = np.zeros(6 + HAND_ACTUATORS)
     with pytest.raises(ValueError):
         simulation.step((action,))
+
+
+def test_the_constant_home_policy_runs_to_the_horizon_without_success_on_two_test_scenes() -> None:
+    env = DexJocoVecEnv(UpstreamFactory(TASK, HAND), sys.executable, num_envs=2, run_seed=0)
+    try:
+        result = evaluate(env, constant_policy(home_action(env.spec.action)), eval_scenes(TASK)[:2])
+    finally:
+        env.close()
+    assert [e.scene.scene_seed for e in result.episodes] == [FIRST_TEST_SEED, FIRST_TEST_SEED + 1]
+    assert all(e.steps == HORIZON and e.end_cause == EndCause.HORIZON and not e.success for e in result.episodes)
+    assert all(
+        e.progress == {"max_door_angle": 0.0, "hot_dog_inside": 0.0, "button_contact": 0.0} for e in result.episodes
+    )
