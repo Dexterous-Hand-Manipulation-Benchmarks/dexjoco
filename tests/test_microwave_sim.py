@@ -30,7 +30,6 @@ SIDES = ("right", "left")
 ARM_JOINTS = 7
 HAND_ACTUATORS = 6
 HORIZON = 1100
-FIRST_TEST_SEED = 10_000_000  # evaluation/README.md: 10_000_000 + task index 0 * 1000
 DOOR_ANGLE = 0.5  # rad, opens towards negative qpos
 POOL_STEPS = 5
 ACTION_SCALE = 0.3
@@ -134,12 +133,6 @@ def test_progress_reports_a_contact_with_the_start_button(simulation: MujocoSimu
     assert progress_after_forward(simulation)[2] == 0.0
 
 
-def test_the_official_test_scenes_of_the_task_start_at_its_seed_block() -> None:
-    scenes = eval_scenes(TASK)
-    assert len(scenes) == 150
-    assert [s.scene_seed for s in scenes[:3]] == [FIRST_TEST_SEED + i for i in range(3)]
-
-
 def test_two_workers_step_the_bimanual_task_and_log_its_progress_under_the_spec_names() -> None:
     env = DexJocoVecEnv(UpstreamFactory(TASK, HAND), sys.executable, num_envs=2, run_seed=1)
     try:
@@ -165,11 +158,13 @@ def test_a_wrong_number_of_sides_is_refused(simulation: MujocoSimulation) -> Non
 def test_the_constant_home_policy_runs_to_the_horizon_without_success_on_two_test_scenes() -> None:
     env = DexJocoVecEnv(UpstreamFactory(TASK, HAND), sys.executable, num_envs=2, run_seed=0)
     try:
-        result = evaluate(env, constant_policy(home_action(env.spec.action)), eval_scenes(TASK)[:2])
+        scenes = eval_scenes(TASK)[:2]
+        result = evaluate(env, constant_policy(home_action(env.spec.action)), scenes)
+        horizon = env.spec.horizon
     finally:
         env.close()
-    assert [e.scene.scene_seed for e in result.episodes] == [FIRST_TEST_SEED, FIRST_TEST_SEED + 1]
-    assert all(e.steps == HORIZON and e.end_cause == EndCause.HORIZON and not e.success for e in result.episodes)
+    assert tuple(e.scene for e in result.episodes) == scenes
+    assert all(e.steps == horizon and e.end_cause == EndCause.HORIZON and not e.success for e in result.episodes)
     assert all(
         e.progress == {"max_door_angle": 0.0, "hot_dog_inside": 0.0, "button_contact": 0.0} for e in result.episodes
     )

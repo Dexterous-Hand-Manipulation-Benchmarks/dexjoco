@@ -11,9 +11,11 @@ import pytest
 import torch
 
 import dexjoco_bench.pool as pool_module
+from dexjoco_bench.eval_protocol import eval_scenes
 from dexjoco_bench.fake_sim import DIE_EXIT_CODE, SCENE_SEED_ENTRY, STEP_ENTRY, FakeFactory
 from dexjoco_bench.messages import Command, StepReply, WorkerJob
 from dexjoco_bench.pool import AUTORESET_SAME_STEP, DexJocoVecEnv
+from dexjoco_bench.simulation import PICK_BUCKET
 
 from .helpers import FAKE_HORIZON, fake_spec, listed
 
@@ -143,7 +145,7 @@ def test_a_worker_that_dies_is_reported_loudly() -> None:
 
 def test_reset_env_starts_one_env_in_the_given_scene(pool: DexJocoVecEnv) -> None:
     first, _ = pool.reset()
-    scene_seed = 10_004_007
+    scene_seed = eval_scenes(PICK_BUCKET)[7].scene_seed
     observation = pool.reset_env(1, scene_seed)
     assert observation[SCENE_SEED_ENTRY] == scene_seed and observation[STEP_ENTRY] == 0
     obs, _, _, _, _ = pool.step(zero_actions())

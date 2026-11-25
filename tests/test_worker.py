@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
+from dexjoco_bench.eval_protocol import eval_scenes
 from dexjoco_bench.fake_sim import (
     FIRST_HAND_TARGET_ENTRY,
     FIRST_TCP_DELTA_ENTRY,
@@ -13,6 +14,7 @@ from dexjoco_bench.fake_sim import (
 )
 from dexjoco_bench.messages import EndCause, StepReply, from_wire
 from dexjoco_bench.reward import StepView, SuccessReward
+from dexjoco_bench.simulation import PICK_BUCKET
 from dexjoco_bench.worker import Worker
 
 from .helpers import FAKE_HORIZON, fake_spec
@@ -120,7 +122,7 @@ def test_step_before_reset_is_an_error() -> None:
         Worker(FakeFactory(SPEC)(), SuccessReward(), 0, RUN_SEED).step(ZERO_ACTION)
 
 
-EVAL_SCENE_SEED = 10_004_000
+EVAL_SCENE_SEED = eval_scenes(PICK_BUCKET)[0].scene_seed
 
 
 def test_reset_to_scene_starts_that_scene_and_leaves_the_training_seed_sequence_alone() -> None:
