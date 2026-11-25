@@ -1,0 +1,181 @@
+"""The method side: a vector env over worker processes, with the contract of `DexMachinaVecEnv`.
+
+Only numpy and torch are imported here (no mujoco, no gymnasium): the workers run in the simulator's own Python
+environment, started with its interpreter, and talk to this process through a socket pair.
+"""
+
+import os
+import socket
+import subprocess
+from dataclasses import dataclass
+from multiprocessing.connection import Connection
+from typing import Any
+
+import numpy as np
+import torch
+from numpy.typing import NDArray
+
+from dexjoco_bench.messages import Command, EndCause, StepReply, WorkerJob, from_wire
+from dexjoco_bench.reward import Reward, SuccessReward
+from dexjoco_bench.simulation import SimulationFactory
+from dexjoco_bench.spec import TaskSpec
+
+# gymnasium.vector.AutoresetMode.SAME_STEP.value, as in DexMachinaVecEnv.
+AUTORESET_SAME_STEP = "SameStep"
+# One BLAS thread per worker: measured 1.8-2.5x faster steps than the default thread count.
+SINGLE_THREAD_ENV = {name: "1" for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")}
+# Building a scene takes seconds; a step takes milliseconds. A worker silent for this long is hung.
+REPLY_TIMEOUT_S = 300.0
+CLOSE_TIMEOUT_S = 10.0
+DEFAULT_REWARD = SuccessReward()
+
+
+@dataclass(frozen=True, slots=True)
+class EndCauses:
+    """Why each env's episode ended in this step: one bool tensor of shape (num_envs,) per cause."""
+
+    success: torch.Tensor
+    horizon: torch.Tensor
+    nan: torch.Tensor
+
+    @property
+    def terminated(self) -> torch.Tensor:
+        return self.success | self.nan
+
+    @property
+    def truncated(self) -> torch.Tensor:
+        return self.horizon
+
+
+class DexJocoVecEnv:
+    """Gymnasium-style vector env (duck-typed). Resets happen inside `step`, in the step the episode ends.
+
+    The returned observation then belongs to the new episode and `info["final_obs"]` holds the ended episode's last
+    one. A NaN end is terminated and its final observation is the last finite one. `info["log"]` has per-env float
+    tensors `nan`, `success` (1 where the episode ended that way this step) and `episode_length` (of the ended episode,
+    else 0); read them where `info["_final_obs"]` is True.
+    """
+
+    metadata: dict[str, Any] = {"autoreset_mode": AUTORESET_SAME_STEP}
+
+    def __init__(
+        self,
+        factory: SimulationFactory,
+        python: str,
+        num_envs: int,
+        run_seed: int,
+        device: str = "cpu",
+        reward: Reward = DEFAULT_REWARD,
+    ) -> None:
+        """`python` is the interpreter of the simulator's own environment, which the workers run in."""
+        self.num_envs = num_envs
+        self.device = device
+        self.total_env_steps = 0
+        self._connections: list[Connection] = []
+        self._processes: list[subprocess.Popen[bytes]] = []
+        for worker_id in range(num_envs):
+            self._start_worker(python, WorkerJob(factory, reward, worker_id, run_seed))
+        specs: list[TaskSpec] = [self._receive(i) for i in range(num_envs)]
+        if any(spec != specs[0] for spec in specs):
+            self.close()
+            raise RuntimeError("The workers built different task specs; they must all run the same factory.")
+        self.spec = specs[0]
+        self.obs_dim = self.spec.observation.dim
+        self.action_dim = self.spec.action.dim
+
+    def reset(
+        self, seed: int | None = None, options: dict[str, Any] | None = None
+    ) -> tuple[torch.Tensor, dict[str, Any]]:
+        if seed is not None or options is not None:
+            raise ValueError(
+                "DexJocoVecEnv.reset takes no seed or options: scene seeds follow from the run seed given at "
+                "construction. Call reset() without arguments."
+            )
+        for connection in self._connections:
+            connection.send((Command.RESET, b""))
+        observations = [from_wire(self._receive(i)) for i in range(self.num_envs)]
+        return self._tensor(observations), {}
+
+    def step(
+        self, actions: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, dict[str, Any]]:
+        if actions.shape != (self.num_envs, self.action_dim) or not bool(torch.isfinite(actions).all()):
+            raise ValueError(
+                f"Actions must be finite with shape ({self.num_envs}, {self.action_dim}), got shape "
+                f"{tuple(actions.shape)}. Check the policy output for NaN."
+            )
+        rows = np.asarray(actions.detach().to("cpu", torch.float32), dtype=np.float32)
+        for connection, row in zip(self._connections, rows, strict=True):
+            connection.send((Command.STEP, row.tobytes()))
+        replies: list[StepReply] = [self._receive(i) for i in range(self.num_envs)]
+
+        obs_rows = [from_wire(r.observation) for r in replies]
+        final_rows = [
+            obs_row if r.final_observation is None else from_wire(r.final_observation)
+            for r, obs_row in zip(replies, obs_rows, strict=True)
+        ]
+        ended = torch.tensor([r.cause != EndCause.NONE for r in replies], device=self.device)
+        obs, final_obs = self._tensor(obs_rows), self._tensor(final_rows)
+
+        causes = EndCauses(
+            *(self._flags(replies, cause) for cause in (EndCause.SUCCESS, EndCause.HORIZON, EndCause.NAN))
+        )
+        info: dict[str, Any] = {
+            "final_obs": final_obs,
+            "_final_obs": ended,
+            "end_cause": causes,
+            "log": {
+                "nan": causes.nan.float(),
+                "success": causes.success.float(),
+                "episode_length": torch.tensor(
+                    [r.episode_length for r in replies], dtype=torch.float32, device=self.device
+                ),
+            },
+        }
+        reward = torch.tensor([r.reward for r in replies], dtype=torch.float32, device=self.device)
+        self.total_env_steps += self.num_envs
+        return obs, reward, causes.terminated, causes.truncated, info
+
+    def close(self) -> None:
+        for connection in self._connections:
+            try:
+                connection.send((Command.CLOSE, b""))
+            except (BrokenPipeError, OSError):  # the worker already exited
+                pass
+        for process in self._processes:
+            try:
+                process.wait(CLOSE_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                process.kill()
+        for connection in self._connections:
+            connection.close()
+        self._connections, self._processes = [], []
+
+    def _start_worker(self, python: str, job: WorkerJob) -> None:
+        parent, child = socket.socketpair()
+        command = [python, "-m", "dexjoco_bench.worker", str(child.fileno())]
+        process = subprocess.Popen(command, pass_fds=[child.fileno()], env={**os.environ, **SINGLE_THREAD_ENV})
+        child.close()
+        connection = Connection(parent.detach())
+        connection.send(job)
+        self._connections.append(connection)
+        self._processes.append(process)
+
+    def _receive(self, worker_id: int) -> Any:
+        connection = self._connections[worker_id]
+        if not connection.poll(REPLY_TIMEOUT_S):
+            raise TimeoutError(f"Worker {worker_id} sent nothing for {REPLY_TIMEOUT_S} s; it is probably hung.")
+        try:
+            return connection.recv()
+        except EOFError:
+            code = self._processes[worker_id].wait(CLOSE_TIMEOUT_S)
+            raise RuntimeError(
+                f"Worker {worker_id} exited with code {code}; its traceback is in this process's stderr. If it is an "
+                "import error, `python` is not the interpreter of the environment that has dexjoco_bench and mujoco."
+            ) from None
+
+    def _tensor(self, rows: list[NDArray[np.float32]]) -> torch.Tensor:
+        return torch.as_tensor(np.stack(rows), device=self.device)
+
+    def _flags(self, replies: list[StepReply], cause: EndCause) -> torch.Tensor:
+        return torch.tensor([r.cause == cause for r in replies], device=self.device)

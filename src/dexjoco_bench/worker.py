@@ -1,0 +1,74 @@
+"""One env in one process: `python -m dexjoco_bench.worker <fd>`; the pool in `pool.py` starts these."""
+
+import sys
+from multiprocessing.connection import Connection
+
+import numpy as np
+from numpy.typing import NDArray
+
+from dexjoco_bench.action_map import to_native
+from dexjoco_bench.messages import Command, EndCause, StepReply, WorkerJob, from_wire, to_wire
+from dexjoco_bench.reward import Reward, StepView
+from dexjoco_bench.simulation import Simulation, SimulationDiverged
+from dexjoco_bench.spec import TaskSpec
+
+
+class Worker:
+    """An env with same-step autoreset: seeds, reward, episode ends."""
+
+    def __init__(self, simulation: Simulation, reward: Reward, worker_id: int, run_seed: int) -> None:
+        self.spec: TaskSpec = simulation.spec
+        self._simulation = simulation
+        self._reward = reward
+        self._worker_id = worker_id
+        self._run_seed = run_seed
+        self._episodes = 0
+        self._length = 0
+        self._observation: NDArray[np.float64] | None = None
+
+    def reset(self) -> NDArray[np.float64]:
+        seed = self.spec.seeds.scene_seed(self._run_seed, self._worker_id, self._episodes)
+        self._episodes += 1
+        self._length = 0
+        self._observation = self._simulation.reset(seed)
+        return self._observation
+
+    def step(self, action: NDArray[np.float32]) -> StepReply:
+        if self._observation is None:
+            raise RuntimeError("step() before reset(): call reset() first.")
+        try:
+            result = self._simulation.step(to_native(self.spec.action, action))
+        except SimulationDiverged:
+            # No usable observation exists; the last finite one is the final observation. Never bootstrap from it:
+            # a NaN end is reported as terminated.
+            return self._end(EndCause.NAN, 0.0, self._observation)
+        self._length += 1
+        self._observation = result.observation
+        reward = self._reward(StepView(result.observation, result.success, self._length))
+        if result.success:  # success wins over the horizon on the same step
+            return self._end(EndCause.SUCCESS, reward, result.observation)
+        if self._length >= self.spec.horizon:
+            return self._end(EndCause.HORIZON, reward, result.observation)
+        return StepReply(to_wire(result.observation), None, reward, EndCause.NONE, 0)
+
+    def _end(self, cause: EndCause, reward: float, final: NDArray[np.float64]) -> StepReply:
+        length = self._length
+        return StepReply(to_wire(self.reset()), to_wire(final), reward, cause, length)
+
+
+def serve(connection: Connection) -> None:
+    job: WorkerJob = connection.recv()
+    worker = Worker(job.factory(), job.reward, job.worker_id, job.run_seed)
+    connection.send(worker.spec)
+    while True:
+        command, payload = connection.recv()
+        if command is Command.RESET:
+            connection.send(to_wire(worker.reset()))
+        elif command is Command.STEP:
+            connection.send(worker.step(from_wire(payload)))
+        else:
+            return
+
+
+if __name__ == "__main__":
+    serve(Connection(int(sys.argv[1])))

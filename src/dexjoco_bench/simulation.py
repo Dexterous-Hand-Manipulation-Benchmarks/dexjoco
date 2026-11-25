@@ -1,0 +1,34 @@
+"""The simulator as the worker sees it. Stdlib and numpy only."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
+
+import numpy as np
+from numpy.typing import NDArray
+
+from dexjoco_bench.spec import TaskSpec
+
+
+class SimulationDiverged(Exception):
+    """The simulation produced a non-finite state; the episode cannot continue."""
+
+
+@dataclass(frozen=True, slots=True)
+class SimStep:
+    observation: NDArray[np.float64]
+    success: bool
+
+
+class Simulation(Protocol):
+    @property
+    def spec(self) -> TaskSpec: ...
+
+    def reset(self, scene_seed: int) -> NDArray[np.float64]: ...
+
+    def step(self, action: dict[str, NDArray[np.float64]]) -> SimStep:
+        """Raises `SimulationDiverged` when the state becomes non-finite."""
+        ...
+
+
+SimulationFactory = Callable[[], Simulation]

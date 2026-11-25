@@ -1,0 +1,55 @@
+"""What the method side and a worker send each other. Stdlib and numpy only.
+
+Arrays travel as raw float32 bytes, not as pickled arrays: the two sides run different numpy versions.
+"""
+
+from dataclasses import dataclass
+from enum import Enum, IntEnum
+
+import numpy as np
+from numpy.typing import NDArray
+
+from dexjoco_bench.reward import Reward
+from dexjoco_bench.simulation import SimulationFactory
+
+WIRE_DTYPE = np.float32
+
+
+class Command(Enum):
+    RESET = "reset"
+    STEP = "step"
+    CLOSE = "close"
+
+
+class EndCause(IntEnum):
+    NONE = 0
+    SUCCESS = 1
+    HORIZON = 2
+    NAN = 3  # the simulation produced a non-finite state
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerJob:
+    factory: SimulationFactory
+    reward: Reward
+    worker_id: int
+    run_seed: int
+
+
+@dataclass(frozen=True, slots=True)
+class StepReply:
+    """One env's step. After an end the observation is already the new episode's (same-step autoreset)."""
+
+    observation: bytes
+    final_observation: bytes | None  # the ended episode's last observation; None while the episode goes on
+    reward: float
+    cause: EndCause
+    episode_length: int  # of the ended episode; 0 while it goes on
+
+
+def to_wire(array: NDArray[np.float64]) -> bytes:
+    return array.astype(WIRE_DTYPE).tobytes()
+
+
+def from_wire(payload: bytes) -> NDArray[np.float32]:
+    return np.frombuffer(payload, dtype=WIRE_DTYPE)
