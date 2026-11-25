@@ -55,10 +55,12 @@ class DexJocoVecEnv:
     """Gymnasium-style vector env (duck-typed). Resets happen inside `step`, in the step the episode ends.
 
     The returned observation then belongs to the new episode and `info["final_obs"]` holds the ended episode's last
-    one. A NaN end is terminated and its final observation is the last finite one. `info["log"]` has per-env float
-    tensors `nan`, `success` (1 where the episode ended that way this step) and `episode_length` (of the ended episode,
-    else 0); read them where `info["_final_obs"]` is True. The progress of the ended episode is under the names of
-    `spec.progress` (NaN where no episode ended this step).
+    one. A NaN end is terminated and its final observation is the last finite one.
+
+    `info["log"]` has per-env float tensors about the episode that ended in this step, and NaN where none did: `nan`
+    and `success` (1 or 0), `episode_length`, and the progress under the names of `spec.progress`. One convention for
+    all of them, so a reduction over a step's rows is `nanmean`, which is the mean over the rows where
+    `info["_final_obs"]` is True.
     """
 
     metadata: dict[str, Any] = {"autoreset_mode": AUTORESET_SAME_STEP}
@@ -151,10 +153,10 @@ class DexJocoVecEnv:
             "_final_obs": ended,
             "end_cause": causes,
             "log": {
-                "nan": causes.nan.float(),
-                "success": causes.success.float(),
-                "episode_length": torch.tensor(
-                    [r.episode_length for r in replies], dtype=torch.float32, device=self.device
+                "nan": self._at_end(causes.nan.float(), ended),
+                "success": self._at_end(causes.success.float(), ended),
+                "episode_length": self._at_end(
+                    torch.tensor([r.episode_length for r in replies], dtype=torch.float32, device=self.device), ended
                 ),
                 **self._progress_log(replies),
             },
@@ -244,6 +246,10 @@ class DexJocoVecEnv:
 
     def _flags(self, replies: list[StepReply], cause: EndCause) -> torch.Tensor:
         return torch.tensor([r.cause == cause for r in replies], device=self.device)
+
+    @staticmethod
+    def _at_end(values: torch.Tensor, ended: torch.Tensor) -> torch.Tensor:
+        return torch.where(ended, values, torch.nan)
 
     def _progress_log(self, replies: list[StepReply]) -> dict[str, torch.Tensor]:
         rows = [r.progress if r.progress is not None else no_progress(self.spec.progress) for r in replies]

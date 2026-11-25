@@ -57,6 +57,8 @@ observation layouts and the seed ranges. Training scene seeds are derived from `
 episode counter, and never fall into upstream's test, smoke or demo seed ranges.
 
 Adapter contract:
+- Every `info["log"]` value (`nan`, `success`, `episode_length`, the progress) is NaN for the envs whose episode did
+  not end in this step, so the mean over the ended episodes of a step is `nanmean`.
 - A transition whose `info["log"]["nan"]` is 1 (the simulation diverged) must be dropped by the adapter and not
   stored in a replay buffer: its observation is the last finite one, so it would be a terminal self-loop with
   reward 0.

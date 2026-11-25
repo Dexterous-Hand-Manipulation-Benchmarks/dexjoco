@@ -45,8 +45,11 @@ class FakeSimulation:
         nan_step: int | None,
         hang_step: int | None,
         die_step: int | None,
+        success_step_spread: int,
     ) -> None:
         self.spec = spec
+        self._first_success_step = success_step
+        self._spread = success_step_spread
         self._success_step = success_step
         self._nan_step = nan_step
         self._hang_step = hang_step
@@ -57,6 +60,8 @@ class FakeSimulation:
     def reset(self, scene_seed: int) -> NDArray[np.float64]:
         self._seed = scene_seed
         self._steps = 0
+        if self._first_success_step is not None:
+            self._success_step = self._first_success_step + scene_seed % (self._spread + 1)
         return self._observation(np.zeros(2))
 
     def step(self, action: NativeAction) -> SimStep:
@@ -88,6 +93,10 @@ class FakeFactory:
     nan_step: int | None = None
     hang_step: int | None = None
     die_step: int | None = None
+    # Episodes succeed at `success_step + scene seed % (spread + 1)`, so that envs finish at different times.
+    success_step_spread: int = 0
 
     def __call__(self) -> Simulation:
-        return FakeSimulation(self.spec, self.success_step, self.nan_step, self.hang_step, self.die_step)
+        return FakeSimulation(
+            self.spec, self.success_step, self.nan_step, self.hang_step, self.die_step, self.success_step_spread
+        )

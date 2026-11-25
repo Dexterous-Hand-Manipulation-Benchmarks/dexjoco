@@ -65,6 +65,26 @@ def test_success_step_is_terminal_with_reward_final_obs_and_autoreset(pool: DexJ
     assert info["end_cause"].success.all() and not info["end_cause"].nan.any()
 
 
+def test_log_values_are_nan_where_no_episode_ended_and_their_mean_is_over_the_ended_rows() -> None:
+    num_envs, spread = 4, 1
+    env = DexJocoVecEnv(FakeFactory(SPEC, success_step=2, success_step_spread=spread), sys.executable, num_envs, 7)
+    staggered_steps = 0
+    try:
+        env.reset()
+        for _ in range(2 + spread):
+            _, _, _, _, info = env.step(torch.zeros(num_envs, SPEC.action.dim))
+            ended = info["_final_obs"]
+            staggered_steps += int(bool(ended.any()) and not bool(ended.all()))
+            for key in ("nan", "success", "episode_length"):
+                assert torch.equal(torch.isnan(info["log"][key]), ~ended)
+            if ended.any():
+                assert torch.nanmean(info["log"]["success"]) == info["log"]["success"][ended].mean() == 1.0
+                assert torch.nanmean(info["log"]["nan"]) == 0.0
+    finally:
+        env.close()
+    assert staggered_steps >= 1  # else the test would not tell the mean over all rows from the mean over ended rows
+
+
 def test_horizon_is_truncated_not_terminated() -> None:
     env = make_pool()
     try:
