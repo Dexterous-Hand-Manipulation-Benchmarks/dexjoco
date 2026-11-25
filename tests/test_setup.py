@@ -36,5 +36,5 @@ def test_apply_patch_fails_loudly_when_tree_differs(upstream: Path, tmp_path: Pa
     (upstream / "file.txt").write_text("edited by hand\n")
     patch = tmp_path / "0001-change.patch"
     patch.write_text(PATCH)
-    with pytest.raises(RuntimeError, match="git submodule update"):
+    with pytest.raises(RuntimeError, match="(?s)git submodule update.*git said: error: patch failed"):
         setup.apply_patch(patch)
