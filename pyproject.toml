@@ -20,7 +20,7 @@ dependencies = [
 dexjoco-bench-setup = "dexjoco_bench.setup:main"
 
 [dependency-groups]
-dev = ["pytest", "ruff", "basedpyright"]
+dev = ["pytest", "ruff", "basedpyright", "torch"]
 
 [build-system]
 requires = ["hatchling"]
