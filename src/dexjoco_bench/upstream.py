@@ -16,7 +16,9 @@ class SimEnv(Protocol):
 
     def reset(self, *, seed: int | None = None) -> tuple[Observation, Info]: ...
 
-    def step(self, action: NDArray[np.float64]) -> tuple[Observation, float, bool, bool, Info]: ...
+    def step(
+        self, action: NDArray[np.float64] | dict[str, NDArray[np.float64]]
+    ) -> tuple[Observation, float, bool, bool, Info]: ...
 
     def hold_action(self) -> dict[str, NDArray[np.float64]]: ...
 
@@ -27,6 +29,10 @@ class JointView(Protocol):
 
 
 class SiteView(Protocol):
+    id: int
+
+
+class BodyView(Protocol):
     id: int
 
 
@@ -43,6 +49,8 @@ class Model(Protocol):
     def joint(self, name: str, /) -> JointView: ...
 
     def site(self, name: str, /) -> SiteView: ...
+
+    def body(self, name: str, /) -> BodyView: ...
 
 
 class Data(Protocol):
@@ -65,14 +73,22 @@ class SimEnvInternals(SimEnv, Protocol):
     _translation_bound: float
     _rotation_bound: float
     _max_episode_steps: int
-    _arm_dof_ids: NDArray[np.int_]
     _native_ctrl_ids: dict[str, NDArray[np.int_]]
     _full_hand_qpos: dict[str, NDArray[np.int_]]
     _tcp_sites: dict[str, int]
-    _bucket_bottom_z0: NDArray[np.float64]
-    _bucket_bottom_site_ids: list[int]
     hand_metadata: dict[str, Any]
     contract: dict[str, Any]
+
+
+class BucketEnv(SimEnvInternals, Protocol):
+    _arm_dof_ids: NDArray[np.int_]
+    _bucket_bottom_z0: NDArray[np.float64]
+    _bucket_bottom_site_ids: list[int]
+
+
+def address(value: NDArray[np.int_]) -> int:
+    """A joint's address in qpos or qvel; mujoco returns it as an array with one element."""
+    return int(value.item())
 
 
 def make_upstream_env(task: str, hand: str, seed: int) -> SimEnvInternals:

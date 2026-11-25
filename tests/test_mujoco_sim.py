@@ -13,16 +13,13 @@ from numpy.typing import NDArray
 
 from dexjoco_bench.action_map import home_action, to_native
 from dexjoco_bench.eval_protocol import EVALUATION_DIR, load_protocol
-from dexjoco_bench.mujoco_sim import (
-    DIVERGENCE_WARNINGS,
-    MujocoSimulation,
-    address,
-    reserved_scene_seeds,
-)
+from dexjoco_bench.mujoco_sim import DIVERGENCE_WARNINGS, MujocoSimulation, reserved_scene_seeds
 from dexjoco_bench.pool import DexJocoVecEnv
 from dexjoco_bench.simulation import NativeAction, SimulationDiverged, UpstreamFactory
 from dexjoco_bench.spec import TCP_DELTA_DIMS, SeedPolicy
 from dexjoco_bench.state_layout import STATE_DIM
+from dexjoco_bench.upstream import address
+from dexjoco_bench.upstream_tasks import BUCKET_CORNER_SITES
 
 pytestmark = pytest.mark.sim
 
@@ -52,7 +49,8 @@ def test_proprioception_holds_the_seven_arm_joint_positions(simulation: MujocoSi
     block = simulation.spec.observation.slice_of("arm_qpos")
     assert block.stop - block.start == 7
     assert block.stop <= simulation.spec.observation.proprioceptive_dim
-    assert np.array_equal(observation[block], env._data.qpos[env._arm_dof_ids])  # pyright: ignore[reportPrivateUsage]
+    arm = simulation._task.arm_dofs("right")  # pyright: ignore[reportPrivateUsage]
+    assert np.array_equal(observation[block], env._data.qpos[arm])  # pyright: ignore[reportPrivateUsage]
 
 
 def test_state_block_equals_upstream_runtime_state(simulation: MujocoSimulation) -> None:
@@ -192,9 +190,9 @@ def test_progress_agrees_with_upstreams_success_predicate_for_a_raised_bucket_wi
     bucket, food = model.joint(BUCKET_ROOT), model.joint(FREE_BODY)
     data.qpos[address(bucket.qposadr) + 2] += RAISED
     mujoco.mj_forward(model, data)
-    corners = data.site_xpos[simulation._bucket_corners]  # pyright: ignore[reportPrivateUsage]
+    corners = data.site_xpos[[model.site(name).id for name in BUCKET_CORNER_SITES]]
     data.qpos[address(food.qposadr) : address(food.qposadr) + 3] = corners.mean(axis=0)
     mujoco.mj_forward(model, data)
-    _, _, in_bucket, lift = simulation._progress()  # pyright: ignore[reportPrivateUsage]
+    _, _, in_bucket, lift = simulation._task.progress()  # pyright: ignore[reportPrivateUsage]
     assert env._compute_success()
     assert in_bucket == 1.0 and lift == pytest.approx(RAISED, abs=LIFT_TOLERANCE)
