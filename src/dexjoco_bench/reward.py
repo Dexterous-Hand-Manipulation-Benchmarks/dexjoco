@@ -1,6 +1,8 @@
 """The reward is its own object, so a different reward is a different object and not a change to the simulation.
 
-Stdlib and numpy only: the object is pickled to the workers, which evaluate it after each step.
+Stdlib and numpy only: the object is pickled to the workers, which evaluate it after each step. A worker runs in
+the simulator's environment, which has this package but not the method's code, so a reward must be a class of this
+module (or another installed module); a class defined in a training script cannot be unpickled there.
 """
 
 from dataclasses import dataclass

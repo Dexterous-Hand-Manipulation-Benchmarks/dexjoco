@@ -73,7 +73,10 @@ class DexJocoVecEnv:
         device: str = "cpu",
         reward: Reward = DEFAULT_REWARD,
     ) -> None:
-        """`python` is the interpreter of the simulator's own environment, which the workers run in."""
+        """`python` is the interpreter of the simulator's own environment, which the workers run in.
+
+        `reward` is pickled to the workers, so it must be importable there (see `dexjoco_bench.reward`).
+        """
         self.num_envs = num_envs
         self.device = device
         self.total_env_steps = 0

@@ -13,7 +13,6 @@ from dexjoco_bench.fake_sim import (
 )
 from dexjoco_bench.messages import EndCause, StepReply, from_wire
 from dexjoco_bench.reward import StepView, SuccessReward
-from dexjoco_bench.spec import TCP_DELTA_DIMS
 from dexjoco_bench.worker import Worker
 
 from .helpers import FAKE_HORIZON, fake_spec
@@ -104,7 +103,6 @@ def test_zero_action_reaches_the_simulation_as_mid_range_without_tcp_motion() ->
     side = SPEC.action.sides[0]
     assert observation[FIRST_HAND_TARGET_ENTRY] == pytest.approx((side.ctrl_low[0] + side.ctrl_high[0]) / 2)
     assert observation[FIRST_TCP_DELTA_ENTRY] == 0.0
-    assert TCP_DELTA_DIMS == 6
 
 
 def test_the_reward_object_decides_the_reward() -> None:

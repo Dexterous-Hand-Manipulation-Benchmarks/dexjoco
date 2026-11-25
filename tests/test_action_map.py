@@ -55,7 +55,7 @@ def test_the_inverse_map_names_the_home_posture_as_an_agent_action() -> None:
     assert np.array_equal(from_native_hand(SIDE, high), np.ones(len(high)))
 
 
-def test_tcp_deltas_are_linear_up_to_upstream_limits() -> None:
+def test_tcp_deltas_scale_the_action_by_the_translation_and_rotation_limits() -> None:
     action = np.zeros(SIDE.dim, dtype=np.float32)
     action[[0, 3]] = [1.0, -0.5]
     native = to_native_side(LAYOUT, SIDE, action)

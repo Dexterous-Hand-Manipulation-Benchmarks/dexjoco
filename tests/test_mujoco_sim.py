@@ -11,7 +11,7 @@ import pytest
 import torch
 from numpy.typing import NDArray
 
-from dexjoco_bench.action_map import from_native_hand, to_native
+from dexjoco_bench.action_map import home_action, to_native
 from dexjoco_bench.eval_protocol import EVALUATION_DIR, load_protocol
 from dexjoco_bench.mujoco_sim import (
     DIVERGENCE_WARNINGS,
@@ -21,7 +21,7 @@ from dexjoco_bench.mujoco_sim import (
 )
 from dexjoco_bench.pool import DexJocoVecEnv
 from dexjoco_bench.simulation import NativeAction, SimulationDiverged, UpstreamFactory
-from dexjoco_bench.spec import SeedPolicy
+from dexjoco_bench.spec import TCP_DELTA_DIMS, SeedPolicy
 from dexjoco_bench.state_layout import STATE_DIM
 
 pytestmark = pytest.mark.sim
@@ -118,7 +118,7 @@ def test_a_huge_velocity_is_a_divergence_although_mujoco_resets_the_state_itself
     simulation.step(zero_action(simulation))
 
 
-def test_random_actions_cover_the_whole_control_range_and_the_floor_policy_is_minus_one(
+def test_random_actions_cover_the_whole_control_range_and_the_home_action_maps_to_the_home_posture(
     simulation: MujocoSimulation,
 ) -> None:
     side = simulation.spec.action.sides[0]
@@ -134,7 +134,8 @@ def test_random_actions_cover_the_whole_control_range_and_the_floor_policy_is_mi
     low, high = np.asarray(side.ctrl_low), np.asarray(side.ctrl_high)
     margin = 0.1 * (high - low)
     assert np.all(np.min(ctrl, axis=0) <= low + margin) and np.all(np.max(ctrl, axis=0) >= high - margin)
-    assert np.array_equal(from_native_hand(side, np.asarray(side.home)), -np.ones(len(side.home)))  # Inspire only
+    home = to_native(simulation.spec.action, home_action(simulation.spec.action))[0][TCP_DELTA_DIMS:]
+    assert np.allclose(home, side.home, atol=1e-6)  # float32 action
 
 
 def test_reserved_seeds_cover_the_official_test_smoke_and_demo_scenes(simulation: MujocoSimulation) -> None:

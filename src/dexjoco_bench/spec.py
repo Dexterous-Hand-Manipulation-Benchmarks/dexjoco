@@ -10,7 +10,9 @@ import numpy as np
 
 # The agent-facing action range per dimension; every action is clipped to it before it is rescaled.
 ACTION_LIMIT = 1.0
-TCP_DELTA_DIMS = 6  # translation (3) and rotation vector (3), as in upstream's action layout
+TCP_TRANSLATION_DIMS = 3
+TCP_ROTATION_DIMS = 3  # a rotation vector
+TCP_DELTA_DIMS = TCP_TRANSLATION_DIMS + TCP_ROTATION_DIMS  # as in upstream's action layout
 
 
 class EndSemantics(Enum):

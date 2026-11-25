@@ -4,7 +4,14 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from dexjoco_bench.simulation import NativeAction
-from dexjoco_bench.spec import ACTION_LIMIT, TCP_DELTA_DIMS, ActionLayout, SideActionLayout
+from dexjoco_bench.spec import (
+    ACTION_LIMIT,
+    TCP_DELTA_DIMS,
+    TCP_ROTATION_DIMS,
+    TCP_TRANSLATION_DIMS,
+    ActionLayout,
+    SideActionLayout,
+)
 
 
 def to_native_side(layout: ActionLayout, side: SideActionLayout, action: ArrayLike) -> NDArray[np.float64]:
@@ -18,7 +25,10 @@ def to_native_side(layout: ActionLayout, side: SideActionLayout, action: ArrayLi
     unit = np.clip(np.asarray(action, dtype=np.float64), -ACTION_LIMIT, ACTION_LIMIT)
     if unit.shape != (side.dim,):
         raise ValueError(f"The {side.side} action has shape {unit.shape}, expected ({side.dim},).")
-    tcp: NDArray[np.float64] = unit[:TCP_DELTA_DIMS] * np.r_[[layout.max_translation] * 3, [layout.max_rotation] * 3]
+    tcp: NDArray[np.float64] = (
+        unit[:TCP_DELTA_DIMS]
+        * np.r_[[layout.max_translation] * TCP_TRANSLATION_DIMS, [layout.max_rotation] * TCP_ROTATION_DIMS]
+    )
     hand_unit = unit[TCP_DELTA_DIMS:]
     fraction = (hand_unit + 1.0) / 2.0
     hand: NDArray[np.float64] = np.asarray(side.ctrl_low) * (1.0 - fraction) + np.asarray(side.ctrl_high) * fraction
