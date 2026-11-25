@@ -31,9 +31,13 @@ class Worker:
     def reset(self) -> NDArray[np.float64]:
         seed = self.spec.seeds.scene_seed(self._run_seed, self._worker_id, self._episodes)
         self._episodes += 1
+        return self.reset_to_scene(seed)
+
+    def reset_to_scene(self, scene_seed: int) -> NDArray[np.float64]:
+        """Start an episode in the given scene (evaluation); the training seed sequence does not advance."""
         self._length = 0
         self._progress.reset()
-        self._observation = self._simulation.reset(seed)
+        self._observation = self._simulation.reset(scene_seed)
         return self._observation
 
     def step(self, action: NDArray[np.float32]) -> StepReply:
@@ -68,6 +72,8 @@ def serve(connection: Connection) -> None:
         command, payload = connection.recv()
         if command is Command.RESET:
             connection.send(to_wire(worker.reset()))
+        elif command is Command.RESET_TO_SCENE:
+            connection.send(to_wire(worker.reset_to_scene(payload)))
         elif command is Command.STEP:
             connection.send(worker.step(from_wire(payload)))
         else:

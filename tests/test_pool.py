@@ -101,3 +101,12 @@ def test_reset_takes_no_seed(pool: DexJocoVecEnv) -> None:
 def test_a_worker_that_dies_is_reported_loudly() -> None:
     with pytest.raises(RuntimeError, match="exited with code"):
         DexJocoVecEnv(FakeFactory(SPEC), "/usr/bin/false", 1, RUN_SEED)
+
+
+def test_reset_env_starts_one_env_in_the_given_scene(pool: DexJocoVecEnv) -> None:
+    first, _ = pool.reset()
+    scene_seed = 10_004_007
+    observation = pool.reset_env(1, scene_seed)
+    assert observation[SCENE_SEED_ENTRY] == scene_seed and observation[STEP_ENTRY] == 0
+    obs, _, _, _, _ = pool.step(zero_actions())
+    assert obs[1, SCENE_SEED_ENTRY] == scene_seed and obs[0, SCENE_SEED_ENTRY] == first[0, SCENE_SEED_ENTRY]

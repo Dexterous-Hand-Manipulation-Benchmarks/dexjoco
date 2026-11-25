@@ -120,3 +120,13 @@ def test_the_reward_object_decides_the_reward() -> None:
 def test_step_before_reset_is_an_error() -> None:
     with pytest.raises(RuntimeError, match="call reset"):
         Worker(FakeFactory(SPEC)(), SuccessReward(), 0, RUN_SEED).step(ZERO_ACTION)
+
+
+EVAL_SCENE_SEED = 10_004_000
+
+
+def test_reset_to_scene_starts_that_scene_and_leaves_the_training_seed_sequence_alone() -> None:
+    plain = worker()
+    with_eval = worker()
+    assert scene_seed(with_eval.reset_to_scene(EVAL_SCENE_SEED)) == EVAL_SCENE_SEED
+    assert scene_seed(run_until_end(with_eval).observation) == scene_seed(run_until_end(plain).observation)

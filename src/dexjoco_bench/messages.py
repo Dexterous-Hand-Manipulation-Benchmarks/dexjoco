@@ -18,6 +18,7 @@ WIRE_DTYPE = np.float32
 
 class Command(Enum):
     RESET = "reset"
+    RESET_TO_SCENE = "reset_to_scene"  # payload: the scene seed
     STEP = "step"
     CLOSE = "close"
 

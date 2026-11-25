@@ -99,6 +99,11 @@ class DexJocoVecEnv:
         observations = [from_wire(self._receive(i)) for i in range(self.num_envs)]
         return self._tensor(observations), {}
 
+    def reset_env(self, worker_id: int, scene_seed: int) -> NDArray[np.float32]:
+        """Start a new episode of one env in the given scene (evaluation); training scenes come from `reset`/`step`."""
+        self._connections[worker_id].send((Command.RESET_TO_SCENE, scene_seed))
+        return from_wire(self._receive(worker_id))
+
     def step(
         self, actions: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, dict[str, Any]]:
