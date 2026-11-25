@@ -53,5 +53,5 @@ extend-exclude = ["upstream"]
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.basedpyright]
-include = ["src", "tests"]
+include = ["src", "tests", "scripts"]
 typeCheckingMode = "strict"

@@ -9,7 +9,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import torch
+from numpy.typing import NDArray
 
 from dexjoco_bench.eval_protocol import EvalScene
 from dexjoco_bench.messages import EndCause
@@ -25,6 +27,12 @@ from dexjoco_bench.progress import (
 # A deterministic policy on a batch: observations (n, obs_dim) to actions (n, action_dim) in [-1, 1]. Each row must
 # be answered on its own (no state between calls), because the rows of a call are whichever episodes are running.
 Policy = Callable[[torch.Tensor], torch.Tensor]
+
+
+def constant_policy(action: NDArray[np.float32]) -> Policy:
+    """The same action in every state, e.g. `home_action(spec.action)` for the floor policy."""
+    constant = torch.as_tensor(action)
+    return lambda observations: constant.expand(len(observations), -1)
 
 
 @dataclass(frozen=True, slots=True)
