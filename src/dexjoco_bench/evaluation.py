@@ -16,7 +16,6 @@ from numpy.typing import NDArray
 from dexjoco_bench.eval_protocol import EvalScene
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.progress import EpisodeProgress
 
 # A deterministic policy on a batch: observations (n, obs_dim) to actions (n, action_dim) in [-1, 1]. Each row must
 # be answered on its own (no state between calls), because the rows of a call are whichever episodes are running.
@@ -37,7 +36,7 @@ class EpisodeResult:
     time_to_success_s: float | None  # None unless the episode succeeded
     episode_return: float
     end_cause: EndCause
-    progress: EpisodeProgress
+    progress: dict[str, float]  # by measure name, as in `info["log"]`
 
 
 @dataclass(frozen=True, slots=True)

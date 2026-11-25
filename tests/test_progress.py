@@ -44,15 +44,15 @@ def test_the_summary_keeps_the_best_value_of_each_measure() -> None:
     tracker.update(sample(0.05, 0.40, True, 0.20))
     tracker.update(sample(0.20, 0.25, False, 0.10))
     progress = tracker.summary()
-    assert progress == {HAND_FOOD_DISTANCE: 0.05, FOOD_HEIGHT: 0.40, FOOD_IN_BUCKET: 1.0, BUCKET_LIFT: 0.20}
+    assert progress == (0.05, 0.40, 1.0, 0.20)  # in the order of the measures
 
 
 def test_an_episode_without_steps_has_nan_progress_and_a_reset_clears_the_tracker() -> None:
     tracker = ProgressTracker(FAKE_MEASURES)
-    assert all(math.isnan(value) for value in tracker.summary().values())
+    assert all(math.isnan(value) for value in tracker.summary())
     tracker.update(sample(1.0, 1.0, True, 1.0))
     tracker.reset()
-    assert all(math.isnan(value) for value in tracker.summary().values())
+    assert all(math.isnan(value) for value in tracker.summary())
 
 
 def test_a_sample_with_the_wrong_number_of_values_is_refused() -> None:
@@ -66,10 +66,11 @@ def test_the_worker_reports_the_progress_of_the_episode_that_ended() -> None:
     assert w.step(ZERO_ACTION).progress is None
     reply = w.step(ZERO_ACTION)
     assert reply.cause == EndCause.SUCCESS and reply.progress is not None
-    assert reply.progress[HAND_FOOD_DISTANCE] == FAKE_START_DISTANCE - 2
-    assert reply.progress[FOOD_HEIGHT] == 2 * FAKE_HEIGHT_PER_STEP
-    assert reply.progress[BUCKET_LIFT] == 2 * FAKE_LIFT_PER_STEP
-    assert reply.progress[FOOD_IN_BUCKET] == 0.0  # the fake puts the food in the bucket from step 3 on
+    distance, height, in_bucket, lift = reply.progress
+    assert distance == FAKE_START_DISTANCE - 2
+    assert height == 2 * FAKE_HEIGHT_PER_STEP
+    assert lift == 2 * FAKE_LIFT_PER_STEP
+    assert in_bucket == 0.0  # the fake puts the food in the bucket from step 3 on
 
 
 def test_the_pool_logs_progress_under_fixed_keys_at_the_end_of_an_episode_and_nan_before() -> None:

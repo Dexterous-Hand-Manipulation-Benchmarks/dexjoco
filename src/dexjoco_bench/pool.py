@@ -248,6 +248,6 @@ class DexJocoVecEnv:
     def _progress_log(self, replies: list[StepReply]) -> dict[str, torch.Tensor]:
         rows = [r.progress if r.progress is not None else no_progress(self.spec.progress) for r in replies]
         return {
-            measure.name: torch.tensor([row[measure.name] for row in rows], dtype=torch.float32, device=self.device)
-            for measure in self.spec.progress
+            measure.name: torch.tensor([row[i] for row in rows], dtype=torch.float32, device=self.device)
+            for i, measure in enumerate(self.spec.progress)
         }
