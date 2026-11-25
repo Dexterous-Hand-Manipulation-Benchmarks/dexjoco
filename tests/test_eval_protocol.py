@@ -12,7 +12,7 @@ EPISODES = 150
 
 
 def test_pick_bucket_scenes_follow_the_formula_of_upstreams_readme() -> None:
-    task_index = load_protocol()["tasks"].index("pick_bucket")
+    task_index = load_protocol().tasks.index("pick_bucket")
     scenes = eval_scenes("pick_bucket")
     assert [s.scene_seed for s in scenes] == [
         SCENE_SEED_BASE + task_index * SCENE_SEED_PER_TASK + i for i in range(EPISODES)

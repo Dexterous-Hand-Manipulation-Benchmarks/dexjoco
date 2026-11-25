@@ -124,9 +124,9 @@ def test_random_actions_cover_the_whole_control_range_and_the_home_action_maps_t
 def test_reserved_seeds_cover_the_official_test_smoke_and_demo_scenes(simulation: MujocoSimulation) -> None:
     protocol = load_protocol()
     policy = SeedPolicy(reserved_scene_seeds(), train_start=simulation.spec.seeds.train_start, train_width=1)
-    official = [seed for seeds in protocol["test_scene_seeds"].values() for seed in seeds]
+    official = [seed for seeds in protocol.test_scene_seeds.values() for seed in seeds]
     assert all(policy.is_excluded(seed) for seed in official)
-    assert policy.is_excluded(protocol["smoke_seed_base"])
+    assert policy.is_excluded(protocol.smoke_seed_base)
 
 
 def run_pool(run_seed: int) -> list[torch.Tensor]:

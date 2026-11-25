@@ -55,9 +55,9 @@ def reserved_scene_seeds() -> tuple[tuple[int, int], ...]:
     """Half-open seed ranges that training must not use: official test scenes, smoke runs and demo scenes."""
     protocol = load_protocol()
     planned = importlib.import_module("dexjoco.benchmark6.protocol").planned_scenes()
-    smoke_start: int = protocol["smoke_seed_base"]
-    smoke_stop = smoke_start + SMOKE_SEEDS_PER_TASK * len(protocol["tasks"])
-    seeds = {seed for seeds in protocol["test_scene_seeds"].values() for seed in seeds}
+    smoke_start = protocol.smoke_seed_base
+    smoke_stop = smoke_start + SMOKE_SEEDS_PER_TASK * len(protocol.tasks)
+    seeds = {seed for seeds in protocol.test_scene_seeds.values() for seed in seeds}
     seeds |= {scene["seed"] for scene in planned}
     return _merged([(seed, seed + 1) for seed in seeds] + [(smoke_start, smoke_stop)])
 
