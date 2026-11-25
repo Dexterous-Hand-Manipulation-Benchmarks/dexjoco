@@ -1,0 +1,111 @@
+"""The real DexJoCo-X simulation (pick bucket, Inspire) behind the worker protocol."""
+
+import json
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+import torch
+from numpy.typing import NDArray
+
+from dexjoco_bench.mujoco_sim import EVALUATION_DIR, MujocoSimulation, address, reserved_scene_seeds
+from dexjoco_bench.pool import DexJocoVecEnv
+from dexjoco_bench.simulation import UpstreamFactory
+from dexjoco_bench.spec import SeedPolicy
+from dexjoco_bench.state_layout import STATE_DIM
+
+pytestmark = pytest.mark.sim
+
+TASK, HAND = "pick_bucket", "inspire"
+RUN_SEED = 3
+POOL_STEPS = 50
+ACTION_SCALE = 0.3  # small random actions: the hand and arm move, nothing is thrown around
+FREE_BODY = "boxed_food_0_freejoint"
+
+
+@pytest.fixture(scope="module")
+def simulation() -> MujocoSimulation:
+    return MujocoSimulation(TASK, HAND)
+
+
+def test_privileged_blocks_come_after_the_proprioceptive_ones(simulation: MujocoSimulation) -> None:
+    flags = [block.privileged for block in simulation.spec.observation.blocks]
+    assert flags == sorted(flags)
+    assert any(flags) and not all(flags)
+
+
+def test_state_block_equals_upstream_runtime_state(simulation: MujocoSimulation) -> None:
+    seed = simulation.spec.seeds.train_start + 1
+    observation = simulation.reset(seed)
+    command = [sys.executable, "tests/upstream_state.py", TASK, HAND, str(seed), str(EVALUATION_DIR)]
+    upstream = json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
+    mask = np.asarray(upstream["mask"], dtype=bool)
+    assert simulation.spec.observation.state_mask == tuple(mask)
+    ours = np.zeros(STATE_DIM)
+    ours[mask] = observation[simulation.spec.observation.slice_of("state")]
+    theirs = np.asarray(upstream["state"], dtype=np.float64)
+    quaternion = slice(3, 7)  # same rotation, sign chosen by us
+    assert abs(np.dot(ours[quaternion], theirs[quaternion])) == pytest.approx(1.0, abs=1e-6)
+    rest = np.ones(STATE_DIM, dtype=bool)
+    rest[quaternion] = False
+    # upstream's float32 state against our float64 values
+    assert np.allclose(ours[rest], theirs[rest], atol=1e-6)
+
+
+def rotation_matrix(quaternion: NDArray[np.float64]) -> NDArray[np.float64]:
+    w, x, y, z = quaternion / np.linalg.norm(quaternion)
+    return np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+            [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+            [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+        ]
+    )
+
+
+def test_free_object_angular_velocity_is_reported_in_the_world_frame(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 2)
+    env = simulation._env  # pyright: ignore[reportPrivateUsage]
+    joint = env._model.joint(FREE_BODY)  # pyright: ignore[reportPrivateUsage]
+    qpos_address, dof_address = address(joint.qposadr), address(joint.dofadr)
+    local_angular = np.array([0.3, -0.2, 0.5])
+    linear = np.array([0.1, 0.2, -0.3])
+    env._data.qvel[dof_address : dof_address + 6] = np.r_[linear, local_angular]  # pyright: ignore[reportPrivateUsage]
+    quaternion = env._data.qpos[qpos_address + 3 : qpos_address + 7]  # pyright: ignore[reportPrivateUsage]
+    expected = rotation_matrix(quaternion) @ local_angular
+    velocity = simulation._free_velocity(qpos_address, dof_address)  # pyright: ignore[reportPrivateUsage]
+    assert np.allclose(velocity, np.r_[linear, expected])
+
+
+@pytest.mark.xfail(strict=True, reason="Inspire's home posture is its lower control limit: half of each range is dead")
+def test_no_hand_joint_has_a_zero_width_side(simulation: MujocoSimulation) -> None:
+    assert simulation.spec.action.sides[0].zero_width_sides == ()
+
+
+def test_reserved_seeds_cover_the_official_test_smoke_and_demo_scenes(simulation: MujocoSimulation) -> None:
+    protocol = json.loads((EVALUATION_DIR / "eval_protocol.json").read_text())
+    policy = SeedPolicy(reserved_scene_seeds(), train_start=simulation.spec.seeds.train_start, train_width=1)
+    official = [seed for seeds in protocol["test_scene_seeds"].values() for seed in seeds]
+    assert all(policy.is_excluded(seed) for seed in official)
+    assert policy.is_excluded(protocol["smoke_seed_base"])
+
+
+def run_pool(run_seed: int) -> list[torch.Tensor]:
+    env = DexJocoVecEnv(UpstreamFactory(TASK, HAND), sys.executable, num_envs=2, run_seed=run_seed)
+    try:
+        generator = torch.Generator().manual_seed(0)
+        trajectory = [env.reset()[0]]
+        for _ in range(POOL_STEPS):
+            actions = ACTION_SCALE * torch.randn(2, env.action_dim, generator=generator)
+            trajectory.append(env.step(actions)[0])
+        return trajectory
+    finally:
+        env.close()
+
+
+def test_two_workers_for_50_steps_reproduce_with_the_same_run_seed() -> None:
+    first, second = run_pool(RUN_SEED), run_pool(RUN_SEED)
+    assert all(torch.equal(a, b) for a, b in zip(first, second, strict=True))
+    assert not torch.equal(first[0][0], first[0][1])  # two workers, two scenes
+    assert not torch.equal(first[0], run_pool(RUN_SEED + 1)[0])

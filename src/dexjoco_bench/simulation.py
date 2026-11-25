@@ -32,3 +32,16 @@ class Simulation(Protocol):
 
 
 SimulationFactory = Callable[[], Simulation]
+
+
+@dataclass(frozen=True, slots=True)
+class UpstreamFactory:
+    """Builds the real DexJoCo-X simulation inside the worker, which runs in the environment that has mujoco."""
+
+    task: str
+    hand: str
+
+    def __call__(self) -> Simulation:
+        from dexjoco_bench.mujoco_sim import MujocoSimulation  # noqa: PLC0415  (mujoco is not in the method's env)
+
+        return MujocoSimulation(self.task, self.hand)

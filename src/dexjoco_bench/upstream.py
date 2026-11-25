@@ -21,7 +21,48 @@ class SimEnv(Protocol):
     def hold_action(self) -> dict[str, NDArray[np.float64]]: ...
 
 
-def make_upstream_env(task: str, hand: str, seed: int) -> SimEnv:
+class JointView(Protocol):
+    qposadr: NDArray[np.int_]
+    dofadr: NDArray[np.int_]
+
+
+class Model(Protocol):
+    """The parts of `mujoco.MjModel` that we read (mujoco ships no type stubs)."""
+
+    actuator_ctrlrange: NDArray[np.float64]
+    qpos0: NDArray[np.float64]
+
+    def joint(self, name: str, /) -> JointView: ...
+
+
+class Data(Protocol):
+    """The parts of `mujoco.MjData` that we read."""
+
+    qpos: NDArray[np.float64]
+    qvel: NDArray[np.float64]
+    site_xpos: NDArray[np.float64]
+    site_xmat: NDArray[np.float64]
+    time: float
+
+
+class SimEnvInternals(SimEnv, Protocol):
+    """What `MujocoSimulation` reads of upstream's private state: upstream has no public API for it."""
+
+    _model: Model
+    _data: Data
+    _translation_bound: float
+    _rotation_bound: float
+    _max_episode_steps: int
+    _arm_dof_ids: NDArray[np.int_]
+    _native_ctrl_ids: dict[str, NDArray[np.int_]]
+    _full_hand_qpos: dict[str, NDArray[np.int_]]
+    _tcp_sites: dict[str, int]
+    _bucket_bottom_z0: NDArray[np.float64]
+    hand_metadata: dict[str, Any]
+    contract: dict[str, Any]
+
+
+def make_upstream_env(task: str, hand: str, seed: int) -> SimEnvInternals:
     """Upstream's headless, state-only environment; `seed` is the scene seed."""
     environments = importlib.import_module("dexjoco.benchmark6.environments")
-    return cast(SimEnv, environments.make_env(task, hand, seed=seed, pixels=False))
+    return cast(SimEnvInternals, environments.make_env(task, hand, seed=seed, pixels=False))
