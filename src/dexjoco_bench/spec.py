@@ -124,7 +124,10 @@ class SeedPolicy:
             )
 
     def scene_seed(self, run_seed: int, worker_id: int, episode: int) -> int:
-        """The scene seed of one episode: fixed by (run seed, worker, episode counter), inside the training range."""
+        """The scene seed of one episode: fixed by (run seed, worker, episode counter), inside the training range.
+
+        The sequence of scenes depends on the worker id, so a run with another `num_envs` sees other scenes.
+        """
         draw = int(np.random.SeedSequence([run_seed, worker_id, episode]).generate_state(1, dtype=np.uint64)[0])
         return self.train_start + draw % self.train_width
 
