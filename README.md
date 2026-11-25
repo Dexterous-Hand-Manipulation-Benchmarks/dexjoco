@@ -6,9 +6,16 @@ compare reinforcement-learning methods on its tasks.
 Upstream is a git submodule at `upstream/dexjoco-x`, pinned to commit `47f2c99`. We never copy or
 modify upstream files in git history: our fixes are a patch set in `patches/` that
 `dexjoco-bench-setup` applies to the submodule work tree (idempotent; it fails with instructions if a
-patch neither applies nor is already applied). The patches make environments run headless, load libm
-portably (macOS and Linux) and declare the observation space that the single-arm bucket task returns.
-None changes physics or task logic.
+patch neither applies nor is already applied). The patches
+- defer upstream's renderer until rendering is asked for, so the environments run headless. This covers the
+  Inspire `pick_bucket` and `bimanual_microwave_cook` tasks; the other tasks (`hammer_nail`, `bimanual_photograph`,
+  `bimanual_unlock_ipad`, `single_hand_hanoi`, and the Leap and Sharpa Wave bucket variants) still create the
+  renderer in their constructor and are not yet patched,
+- load libm portably (macOS and Linux) and fail if it is missing,
+- declare the observation space that the single-arm bucket task returns.
+
+None changes physics or task logic: a test compares 50 steps of the patched `pick_bucket` and
+`bimanual_microwave_cook` environments with pristine upstream at the pinned commit.
 
 ## Setup
 
@@ -60,6 +67,7 @@ uv run ruff check && uv run basedpyright
 
 ## Licence
 
-Our code is MIT (`LICENSE`), the same licence as upstream's code. Upstream's assets are not
+Our code is MIT (`LICENSE`), the same licence as upstream's code. The files in `patches/` are modifications of
+upstream's MIT-licensed code, so `LICENSE` also carries upstream's copyright line. Upstream's assets are not
 redistributed here: some meshes are CC BY-NC-SA and some files have an unconfirmed licence (see
 `upstream/dexjoco-x/LICENSE_STATUS.md`). Check upstream's licence files before reusing them.
