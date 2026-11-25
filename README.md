@@ -91,6 +91,24 @@ the first scene; reproducible with the same number of workers), and prints their
 succeed. The floor shows that nothing succeeds by accident; it does not show that a success is real (the success path
 is tested by teleporting the food into a lifted bucket).
 
+### Differences from upstream's evaluation
+
+`evaluate` uses upstream's scenes and its success rule (the first native `succeed`), but it is not upstream's
+evaluator (`upstream/dexjoco-x/evaluation/evaluate.py`), so a number from it is not a Table I number:
+- Action chunks: upstream's policy plans 30 steps and executes 8 before it looks again; here the policy answers every
+  step.
+- Observation: upstream's policy sees the 80-dimensional proprioceptive state and camera images; here it sees the
+  blocks of `env.spec.observation`, which include the object state (privileged) unless an adapter drops them.
+- Policy seeds: upstream's policy seed drives the noise of a flow policy; a deterministic policy does not use it, so it
+  is only recorded.
+- Divergence: upstream aborts with an error when the final state is not finite, and does not notice that MuJoCo has
+  silently reset a bad state; here such an episode ends as a NaN end, counts as a failure and is reported in
+  `diverged`.
+- Numerical environment: upstream refuses to produce formal results unless its numerical fingerprint (BLAS, libm,
+  library versions) matches the reference; here the fingerprint is not checked, and the cluster's may differ.
+- Repeats: upstream reports three repeats of 50 episodes; here the 150 scenes are one set.
+- Progress: the progress measures are ours, read after the physics step like upstream's success test.
+
 ## Tests
 
 ```
