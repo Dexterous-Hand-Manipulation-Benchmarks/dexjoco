@@ -8,6 +8,7 @@ from numpy.typing import NDArray
 
 from dexjoco_bench.action_map import to_native
 from dexjoco_bench.messages import Command, EndCause, StepReply, WorkerJob, from_wire, to_wire
+from dexjoco_bench.progress import ProgressTracker
 from dexjoco_bench.reward import Reward, StepView
 from dexjoco_bench.simulation import Simulation, SimulationDiverged
 from dexjoco_bench.spec import TaskSpec
@@ -24,12 +25,14 @@ class Worker:
         self._run_seed = run_seed
         self._episodes = 0
         self._length = 0
+        self._progress = ProgressTracker()
         self._observation: NDArray[np.float64] | None = None
 
     def reset(self) -> NDArray[np.float64]:
         seed = self.spec.seeds.scene_seed(self._run_seed, self._worker_id, self._episodes)
         self._episodes += 1
         self._length = 0
+        self._progress.reset()
         self._observation = self._simulation.reset(seed)
         return self._observation
 
@@ -44,16 +47,17 @@ class Worker:
             return self._end(EndCause.NAN, 0.0, self._observation)
         self._length += 1
         self._observation = result.observation
+        self._progress.update(result.progress)
         reward = self._reward(StepView(result.observation, result.success, self._length))
         if result.success:  # success wins over the horizon on the same step
             return self._end(EndCause.SUCCESS, reward, result.observation)
         if self._length >= self.spec.horizon:
             return self._end(EndCause.HORIZON, reward, result.observation)
-        return StepReply(to_wire(result.observation), None, reward, EndCause.NONE, 0)
+        return StepReply(to_wire(result.observation), None, reward, EndCause.NONE, 0, None)
 
     def _end(self, cause: EndCause, reward: float, final: NDArray[np.float64]) -> StepReply:
-        length = self._length
-        return StepReply(to_wire(self.reset()), to_wire(final), reward, cause, length)
+        length, progress = self._length, self._progress.summary()
+        return StepReply(to_wire(self.reset()), to_wire(final), reward, cause, length, progress)
 
 
 def serve(connection: Connection) -> None:

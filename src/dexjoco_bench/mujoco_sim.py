@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from dexjoco_bench.progress import ProgressSample
 from dexjoco_bench.setup import UPSTREAM
 from dexjoco_bench.simulation import SimStep, SimulationDiverged
 from dexjoco_bench.spec import (
@@ -44,6 +45,9 @@ SIMULATION_STATE_FIELDS = ("qpos", "qvel", "act", "ctrl", "mocap_pos", "mocap_qu
 # MuJoCo resets bad states to the model's defaults itself (upstream does not set mjDSBL_AUTORESET) and only counts a
 # warning, so the state is finite again; these counters are the only trace of a divergence.
 DIVERGENCE_WARNINGS = ("mjWARN_BADQPOS", "mjWARN_BADQVEL", "mjWARN_BADQACC")
+# Upstream's success predicate (base env :637-646): the food sensor and the eight corner sites of the bucket.
+FOOD_SENSOR = "boxed_food_0_pos"
+BUCKET_CORNER_SITES = tuple(f"bucket_ref_{i}" for i in range(8))
 FREE_POSE_DIM = 7  # position and quaternion w, x, y, z
 FREE_VELOCITY_DIM = 6  # linear, then angular in the world frame
 
@@ -98,6 +102,7 @@ class MujocoSimulation:
             raise ValueError(f"No observation layout for task {task!r} yet; supported: {sorted(OBJECTS)}.")
         self._env: SimEnvInternals = make_upstream_env(task, hand, seed=TRAIN_SEED_START)
         self._shadow: Any = mujoco.MjData(self._env._model)
+        self._bucket_corners = [self._env._model.site(name).id for name in BUCKET_CORNER_SITES]
         readers = self._readers(OBJECTS[task])
         self._readers_in_order = tuple(read for _, read in readers)
         self.spec = self._spec(task, hand, tuple(block for block, _ in readers))
@@ -115,7 +120,21 @@ class MujocoSimulation:
                 raise
             raise SimulationDiverged(str(error)) from error
         self._raise_if_mujoco_reset_the_state()
-        return SimStep(self._observation(), bool(info["succeed"]))
+        return SimStep(self._observation(), bool(info["succeed"]), self._progress())
+
+    def _progress(self) -> ProgressSample:
+        """Progress after the step, from the live data and the way upstream's success predicate reads it."""
+        env = self._env
+        data = env._data
+        food = np.array(data.sensor(FOOD_SENSOR).data, dtype=np.float64)
+        corners = np.array(data.site_xpos[self._bucket_corners], dtype=np.float64)
+        bottom_rise = data.site_xpos[env._bucket_bottom_site_ids, 2] - env._bucket_bottom_z0
+        return ProgressSample(
+            hand_food_distance=float(np.linalg.norm(data.site_xpos[env._tcp_sites[SIDE]] - food)),
+            food_height=float(food[2]),
+            food_in_bucket=bool(np.all(food >= corners.min(axis=0)) and np.all(food <= corners.max(axis=0))),
+            bucket_lift=float(bottom_rise.min()),
+        )
 
     def warning_count(self, name: str) -> int:
         """How often MuJoCo raised the warning (a name from `DIVERGENCE_WARNINGS`) since the last reset."""

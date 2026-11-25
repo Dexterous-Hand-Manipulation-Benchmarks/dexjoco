@@ -1,0 +1,85 @@
+"""The per-episode progress measures: the tracker, and their way through the worker and the pool."""
+
+import math
+import sys
+
+import numpy as np
+import torch
+
+from dexjoco_bench.fake_sim import (
+    FAKE_HEIGHT_PER_STEP,
+    FAKE_LIFT_PER_STEP,
+    FAKE_START_DISTANCE,
+    FOOD_IN_BUCKET_STEP,
+    FakeFactory,
+)
+from dexjoco_bench.messages import EndCause
+from dexjoco_bench.pool import DexJocoVecEnv
+from dexjoco_bench.progress import (
+    LOG_BUCKET_LIFT,
+    LOG_FOOD_HEIGHT,
+    LOG_FOOD_IN_BUCKET,
+    LOG_HAND_FOOD_DISTANCE,
+    PROGRESS_LOG_KEYS,
+    ProgressSample,
+    ProgressTracker,
+)
+from dexjoco_bench.reward import SuccessReward
+from dexjoco_bench.worker import Worker
+
+from .helpers import fake_spec, listed
+
+SPEC = fake_spec()
+ZERO_ACTION = np.zeros(SPEC.action.dim, dtype=np.float32)
+
+
+def sample(distance: float, height: float, inside: bool, lift: float) -> ProgressSample:
+    return ProgressSample(distance, height, inside, lift)
+
+
+def test_the_summary_keeps_the_best_value_of_each_measure() -> None:
+    tracker = ProgressTracker()
+    tracker.update(sample(0.30, 0.10, False, 0.00))
+    tracker.update(sample(0.05, 0.40, True, 0.20))
+    tracker.update(sample(0.20, 0.25, False, 0.10))
+    progress = tracker.summary()
+    assert (progress.min_hand_food_distance, progress.max_food_height) == (0.05, 0.40)
+    assert progress.food_in_bucket and progress.max_bucket_lift == 0.20
+
+
+def test_an_episode_without_steps_has_nan_progress_and_a_reset_clears_the_tracker() -> None:
+    tracker = ProgressTracker()
+    assert math.isnan(tracker.summary().min_hand_food_distance)
+    tracker.update(sample(1.0, 1.0, True, 1.0))
+    tracker.reset()
+    assert not tracker.summary().food_in_bucket
+
+
+def test_the_worker_reports_the_progress_of_the_episode_that_ended() -> None:
+    w = Worker(FakeFactory(SPEC, success_step=2)(), SuccessReward(), 0, 1)
+    w.reset()
+    assert w.step(ZERO_ACTION).progress is None
+    reply = w.step(ZERO_ACTION)
+    assert reply.cause == EndCause.SUCCESS and reply.progress is not None
+    assert reply.progress.min_hand_food_distance == FAKE_START_DISTANCE - 2
+    assert reply.progress.max_food_height == 2 * FAKE_HEIGHT_PER_STEP
+    assert reply.progress.max_bucket_lift == 2 * FAKE_LIFT_PER_STEP
+    assert not reply.progress.food_in_bucket  # the fake puts the food in the bucket from step 3 on
+
+
+def test_the_pool_logs_progress_under_fixed_keys_at_the_end_of_an_episode_and_nan_before() -> None:
+    env = DexJocoVecEnv(FakeFactory(SPEC, success_step=FOOD_IN_BUCKET_STEP), sys.executable, 2, run_seed=1)
+    try:
+        env.reset()
+        actions = torch.zeros(2, SPEC.action.dim)
+        log = env.step(actions)[4]["log"]
+        assert all(key in log for key in PROGRESS_LOG_KEYS)
+        assert all(bool(torch.isnan(log[key]).all()) for key in PROGRESS_LOG_KEYS)
+        env.step(actions)
+        log = env.step(actions)[4]["log"]
+    finally:
+        env.close()
+    assert listed(log[LOG_HAND_FOOD_DISTANCE]) == [FAKE_START_DISTANCE - FOOD_IN_BUCKET_STEP] * 2
+    assert listed(log[LOG_FOOD_IN_BUCKET]) == [1.0, 1.0]
+    assert math.isclose(listed(log[LOG_FOOD_HEIGHT])[0], FOOD_IN_BUCKET_STEP * FAKE_HEIGHT_PER_STEP, rel_tol=1e-6)
+    assert math.isclose(listed(log[LOG_BUCKET_LIFT])[0], FOOD_IN_BUCKET_STEP * FAKE_LIFT_PER_STEP, rel_tol=1e-6)

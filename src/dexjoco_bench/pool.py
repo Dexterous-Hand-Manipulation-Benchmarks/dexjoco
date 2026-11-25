@@ -4,6 +4,7 @@ Only numpy and torch are imported here (no mujoco, no gymnasium): the workers ru
 environment, started with its interpreter, and talk to this process through a socket pair.
 """
 
+import math
 import os
 import socket
 import subprocess
@@ -16,6 +17,7 @@ import torch
 from numpy.typing import NDArray
 
 from dexjoco_bench.messages import Command, EndCause, StepReply, WorkerJob, from_wire
+from dexjoco_bench.progress import PROGRESS_LOG_KEYS
 from dexjoco_bench.reward import Reward, SuccessReward
 from dexjoco_bench.simulation import SimulationFactory
 from dexjoco_bench.spec import TaskSpec
@@ -53,7 +55,8 @@ class DexJocoVecEnv:
     The returned observation then belongs to the new episode and `info["final_obs"]` holds the ended episode's last
     one. A NaN end is terminated and its final observation is the last finite one. `info["log"]` has per-env float
     tensors `nan`, `success` (1 where the episode ended that way this step) and `episode_length` (of the ended episode,
-    else 0); read them where `info["_final_obs"]` is True.
+    else 0); read them where `info["_final_obs"]` is True. The pick bucket progress of the ended episode is in the
+    keys of `PROGRESS_LOG_KEYS` (NaN where no episode ended this step).
     """
 
     metadata: dict[str, Any] = {"autoreset_mode": AUTORESET_SAME_STEP}
@@ -130,6 +133,7 @@ class DexJocoVecEnv:
                 "episode_length": torch.tensor(
                     [r.episode_length for r in replies], dtype=torch.float32, device=self.device
                 ),
+                **self._progress_log(replies),
             },
         }
         reward = torch.tensor([r.reward for r in replies], dtype=torch.float32, device=self.device)
@@ -179,3 +183,13 @@ class DexJocoVecEnv:
 
     def _flags(self, replies: list[StepReply], cause: EndCause) -> torch.Tensor:
         return torch.tensor([r.cause == cause for r in replies], device=self.device)
+
+    def _progress_log(self, replies: list[StepReply]) -> dict[str, torch.Tensor]:
+        rows = [
+            r.progress.as_log() if r.progress is not None else dict.fromkeys(PROGRESS_LOG_KEYS, math.nan)
+            for r in replies
+        ]
+        return {
+            key: torch.tensor([row[key] for row in rows], dtype=torch.float32, device=self.device)
+            for key in PROGRESS_LOG_KEYS
+        }

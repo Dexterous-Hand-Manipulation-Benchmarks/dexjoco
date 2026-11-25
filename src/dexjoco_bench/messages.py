@@ -9,6 +9,7 @@ from enum import Enum, IntEnum
 import numpy as np
 from numpy.typing import NDArray
 
+from dexjoco_bench.progress import EpisodeProgress
 from dexjoco_bench.reward import Reward
 from dexjoco_bench.simulation import SimulationFactory
 
@@ -45,6 +46,7 @@ class StepReply:
     reward: float
     cause: EndCause
     episode_length: int  # of the ended episode; 0 while it goes on
+    progress: EpisodeProgress | None  # of the ended episode; None while it goes on
 
 
 def to_wire(array: NDArray[np.float64]) -> bytes:

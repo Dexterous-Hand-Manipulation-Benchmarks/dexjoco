@@ -26,6 +26,14 @@ class JointView(Protocol):
     dofadr: NDArray[np.int_]
 
 
+class SiteView(Protocol):
+    id: int
+
+
+class SensorView(Protocol):
+    data: NDArray[np.float64]
+
+
 class Model(Protocol):
     """The parts of `mujoco.MjModel` that we read (mujoco ships no type stubs)."""
 
@@ -33,6 +41,8 @@ class Model(Protocol):
     qpos0: NDArray[np.float64]
 
     def joint(self, name: str, /) -> JointView: ...
+
+    def site(self, name: str, /) -> SiteView: ...
 
 
 class Data(Protocol):
@@ -43,6 +53,8 @@ class Data(Protocol):
     site_xpos: NDArray[np.float64]
     site_xmat: NDArray[np.float64]
     time: float
+
+    def sensor(self, name: str, /) -> SensorView: ...
 
 
 class SimEnvInternals(SimEnv, Protocol):
@@ -58,6 +70,7 @@ class SimEnvInternals(SimEnv, Protocol):
     _full_hand_qpos: dict[str, NDArray[np.int_]]
     _tcp_sites: dict[str, int]
     _bucket_bottom_z0: NDArray[np.float64]
+    _bucket_bottom_site_ids: list[int]
     hand_metadata: dict[str, Any]
     contract: dict[str, Any]
 

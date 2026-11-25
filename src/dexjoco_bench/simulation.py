@@ -7,6 +7,7 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import NDArray
 
+from dexjoco_bench.progress import ProgressSample
 from dexjoco_bench.spec import TaskSpec
 
 
@@ -18,6 +19,7 @@ class SimulationDiverged(Exception):
 class SimStep:
     observation: NDArray[np.float64]
     success: bool
+    progress: ProgressSample
 
 
 class Simulation(Protocol):
