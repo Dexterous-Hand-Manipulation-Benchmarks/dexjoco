@@ -11,6 +11,7 @@ from dexjoco_bench.upstream import Observation, SimEnv, make_upstream_env
 pytestmark = pytest.mark.sim
 
 TASK = "pick_bucket"
+MICROWAVE_TASK = "bimanual_microwave_cook"
 HAND = "inspire"
 SCENE_SEED = 7
 STEPS = 10
@@ -18,7 +19,10 @@ STEPS = 10
 
 @pytest.fixture
 def no_renderer(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
-    """Fail the test if anything constructs a MujocoRenderer; the list records the attempts."""
+    """Fail the test if anything constructs a MujocoRenderer; the list records the attempts.
+
+    Upstream's old constructor swallowed the AssertionError raised here, so the list is what proves the attempt.
+    """
     constructed: list[str] = []
 
     def record(self: Any, *args: Any, **kwargs: Any) -> None:
@@ -50,6 +54,12 @@ def digest(obs: Observation) -> str:
 def test_headless_construct_reset_step(no_renderer: list[str]) -> None:
     env = make_upstream_env(TASK, HAND, SCENE_SEED)
     rollout(env)
+    assert no_renderer == []
+
+
+def test_headless_microwave_construct_and_reset(no_renderer: list[str]) -> None:
+    env = make_upstream_env(MICROWAVE_TASK, HAND, SCENE_SEED)
+    env.reset(seed=SCENE_SEED)
     assert no_renderer == []
 
 
