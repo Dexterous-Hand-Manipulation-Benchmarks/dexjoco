@@ -1,12 +1,18 @@
 """The method-side pool with real worker processes running the fake simulation."""
 
+import os
+import signal
+import subprocess
 import sys
+import time
 from collections.abc import Iterator
 
 import pytest
 import torch
 
+import dexjoco_bench.pool as pool_module
 from dexjoco_bench.fake_sim import SCENE_SEED_ENTRY, STEP_ENTRY, FakeFactory
+from dexjoco_bench.messages import WorkerJob
 from dexjoco_bench.pool import AUTORESET_SAME_STEP, DexJocoVecEnv
 
 from .helpers import FAKE_HORIZON, fake_spec, listed
@@ -110,3 +116,60 @@ def test_reset_env_starts_one_env_in_the_given_scene(pool: DexJocoVecEnv) -> Non
     assert observation[SCENE_SEED_ENTRY] == scene_seed and observation[STEP_ENTRY] == 0
     obs, _, _, _, _ = pool.step(zero_actions())
     assert obs[1, SCENE_SEED_ENTRY] == scene_seed and obs[0, SCENE_SEED_ENTRY] == first[0, SCENE_SEED_ENTRY]
+
+
+SHORT_CLOSE_TIMEOUT_S = 1.0
+
+
+def stopped_workers(env: DexJocoVecEnv) -> list[subprocess.Popen[bytes]]:
+    """Freeze every worker, as a hung simulation does: it neither reads CLOSE nor exits."""
+    processes = list(env._processes)  # pyright: ignore[reportPrivateUsage]
+    for process in processes:
+        os.kill(process.pid, signal.SIGSTOP)
+    return processes
+
+
+def test_close_kills_a_hung_worker_and_reaps_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pool_module, "CLOSE_TIMEOUT_S", SHORT_CLOSE_TIMEOUT_S)
+    env = make_pool()
+    processes = stopped_workers(env)
+    env.close()
+    assert all(process.returncode is not None for process in processes)
+
+
+def test_close_waits_for_all_workers_under_one_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pool_module, "CLOSE_TIMEOUT_S", SHORT_CLOSE_TIMEOUT_S)
+    env = make_pool()
+    stopped_workers(env)
+    started = time.monotonic()
+    env.close()
+    assert time.monotonic() - started < 1.8 * SHORT_CLOSE_TIMEOUT_S  # one wait per worker would take NUM_ENVS times
+
+
+def test_close_twice_is_harmless() -> None:
+    env = make_pool()
+    env.close()
+    env.close()
+
+
+def test_a_pool_is_a_context_manager_that_closes_on_exit() -> None:
+    with make_pool() as env:
+        processes = list(env._processes)  # pyright: ignore[reportPrivateUsage]
+        env.reset()
+    assert all(process.returncode is not None for process in processes)
+
+
+def test_a_failed_construction_stops_the_workers_already_started(monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[subprocess.Popen[bytes]] = []
+    start_worker = DexJocoVecEnv._start_worker  # pyright: ignore[reportPrivateUsage]
+
+    def second_start_fails(self: DexJocoVecEnv, python: str, job: WorkerJob) -> None:
+        if started:
+            raise OSError("cannot start the second worker")
+        start_worker(self, python, job)
+        started.append(self._processes[-1])  # pyright: ignore[reportPrivateUsage]
+
+    monkeypatch.setattr(DexJocoVecEnv, "_start_worker", second_start_fails)
+    with pytest.raises(OSError, match="second worker"):
+        make_pool()
+    assert started[0].returncode is not None

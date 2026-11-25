@@ -8,6 +8,7 @@ import math
 import os
 import socket
 import subprocess
+import time
 from dataclasses import dataclass
 from multiprocessing.connection import Connection
 from typing import Any
@@ -76,12 +77,15 @@ class DexJocoVecEnv:
         self.total_env_steps = 0
         self._connections: list[Connection] = []
         self._processes: list[subprocess.Popen[bytes]] = []
-        for worker_id in range(num_envs):
-            self._start_worker(python, WorkerJob(factory, reward, worker_id, run_seed))
-        specs: list[TaskSpec] = [self._receive(i) for i in range(num_envs)]
-        if any(spec != specs[0] for spec in specs):
+        try:
+            for worker_id in range(num_envs):
+                self._start_worker(python, WorkerJob(factory, reward, worker_id, run_seed))
+            specs: list[TaskSpec] = [self._receive(i) for i in range(num_envs)]
+            if any(spec != specs[0] for spec in specs):
+                raise RuntimeError("The workers built different task specs; they must all run the same factory.")
+        except BaseException:
             self.close()
-            raise RuntimeError("The workers built different task specs; they must all run the same factory.")
+            raise
         self.spec = specs[0]
         self.obs_dim = self.spec.observation.dim
         self.action_dim = self.spec.action.dim
@@ -145,17 +149,25 @@ class DexJocoVecEnv:
         self.total_env_steps += self.num_envs
         return obs, reward, causes.terminated, causes.truncated, info
 
+    def __enter__(self) -> "DexJocoVecEnv":
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
     def close(self) -> None:
         for connection in self._connections:
             try:
                 connection.send((Command.CLOSE, b""))
-            except (BrokenPipeError, OSError):  # the worker already exited
+            except OSError:  # the worker already exited
                 pass
+        deadline = time.monotonic() + CLOSE_TIMEOUT_S
         for process in self._processes:
             try:
-                process.wait(CLOSE_TIMEOUT_S)
+                process.wait(max(0.0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
                 process.kill()
+                process.wait()
         for connection in self._connections:
             connection.close()
         self._connections, self._processes = [], []
