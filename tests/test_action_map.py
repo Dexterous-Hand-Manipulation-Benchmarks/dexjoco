@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from dexjoco_bench.action_map import from_native_hand, home_action, to_native, to_native_side
+from dexjoco_bench.action_map import from_native, from_native_side, home_action, to_native, to_native_side
 from dexjoco_bench.spec import TCP_DELTA_DIMS, ActionLayout, SideActionLayout
 
 from .helpers import FAKE_MAX_ROTATION, FAKE_MAX_TRANSLATION, fake_spec
@@ -35,24 +35,48 @@ def test_hand_targets_are_linear_over_the_whole_range_whatever_the_home_posture(
     assert np.allclose(quarter, low + 0.25 * (high - low))
 
 
+def hand_unit(target: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The hand part of the agent action that targets `target`."""
+    return from_native_side(LAYOUT, SIDE, np.r_[np.zeros(TCP_DELTA_DIMS), target])[TCP_DELTA_DIMS:]
+
+
 def test_the_inverse_map_recovers_the_target_in_float64_and_within_float32_resolution() -> None:
     low, high = np.asarray(SIDE.ctrl_low), np.asarray(SIDE.ctrl_high)
     span = high - low
     targets = low + np.random.default_rng(0).uniform(0.0, 1.0, size=(100, len(low))) * span
     for target in targets:
-        exact = to_native_side(LAYOUT, SIDE, np.r_[np.zeros(TCP_DELTA_DIMS), from_native_hand(SIDE, target)])
+        exact = to_native_side(LAYOUT, SIDE, np.r_[np.zeros(TCP_DELTA_DIMS), hand_unit(target)])
         assert np.all(np.abs(exact[TCP_DELTA_DIMS:] - target) <= span * 2.0**-50)
-        stored = from_native_hand(SIDE, target).astype(np.float32)  # what a method's float32 policy outputs
+        stored = hand_unit(target).astype(np.float32)  # what a method's float32 policy outputs
         rounded = to_native_side(LAYOUT, SIDE, np.r_[np.zeros(TCP_DELTA_DIMS), stored])
         assert np.all(np.abs(rounded[TCP_DELTA_DIMS:] - target) <= span * 2.0**-23)
 
 
+def test_the_inverse_map_round_trips_a_whole_native_action_including_the_tcp_deltas_in_float64() -> None:
+    low, high = np.asarray(SIDE.ctrl_low), np.asarray(SIDE.ctrl_high)
+    scales = np.r_[[FAKE_MAX_TRANSLATION] * 3, [FAKE_MAX_ROTATION] * 3]
+    rng = np.random.default_rng(1)
+    for _ in range(100):
+        native = np.r_[
+            rng.uniform(-1.0, 1.0, TCP_DELTA_DIMS) * scales, low + rng.uniform(0.0, 1.0, len(low)) * (high - low)
+        ]
+        action = from_native_side(LAYOUT, SIDE, native)
+        assert np.all(np.abs(action) <= 1.0) and action.dtype == np.float64
+        back = to_native_side(LAYOUT, SIDE, action)
+        assert np.all(np.abs(back - native) <= np.r_[scales, high - low] * 2.0**-50)
+        assert np.array_equal(from_native(LAYOUT, (native,)), action)
+
+
+def test_the_inverse_map_refuses_a_native_action_of_the_wrong_size() -> None:
+    with pytest.raises(ValueError, match="expected"):
+        from_native_side(LAYOUT, SIDE, np.zeros(SIDE.dim - 1))
+
+
 def test_the_inverse_map_names_the_home_posture_as_an_agent_action() -> None:
     low, high = np.asarray(SIDE.ctrl_low), np.asarray(SIDE.ctrl_high)
-    home_action = from_native_hand(SIDE, np.asarray(SIDE.home))
-    assert np.allclose(home_action, 2 * (np.asarray(SIDE.home) - low) / (high - low) - 1)
-    assert np.array_equal(from_native_hand(SIDE, low), -np.ones(len(low)))
-    assert np.array_equal(from_native_hand(SIDE, high), np.ones(len(high)))
+    assert np.allclose(hand_unit(np.asarray(SIDE.home)), 2 * (np.asarray(SIDE.home) - low) / (high - low) - 1)
+    assert np.array_equal(hand_unit(low), -np.ones(len(low)))
+    assert np.array_equal(hand_unit(high), np.ones(len(high)))
 
 
 def test_tcp_deltas_scale_the_action_by_the_translation_and_rotation_limits() -> None:

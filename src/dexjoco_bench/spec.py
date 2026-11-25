@@ -42,7 +42,7 @@ class ProgressMeasure:
 class SideActionLayout:
     """The actions of one arm with its hand: 6 TCP deltas, then one absolute target per hand actuator.
 
-    `home` is the posture the hand starts in; it only names a scripted policy (`from_native_hand`).
+    `home` is the posture the hand starts in; it only names a scripted policy (`home_action`).
     """
 
     side: str
