@@ -21,10 +21,39 @@ uv run dexjoco-bench-setup
 Python 3.10 and the authors' pins (`mujoco==3.4.0`, `gymnasium==1.0.0`, `numpy==1.26.4`) are fixed in
 `pyproject.toml`. `scipy` is capped below 1.15 because its wheels fail to load on macOS 27.
 
+## Using it from a method
+
+The simulator and the method run in different Python environments, because upstream pins `mujoco`,
+`gymnasium` and `numpy` versions that the methods cannot share. The method imports only the client part
+(numpy and torch, no mujoco, no gymnasium) and starts one worker process per env with the interpreter of
+this repository's environment:
+
+```python
+from dexjoco_bench.pool import DexJocoVecEnv
+from dexjoco_bench.simulation import UpstreamFactory
+
+env = DexJocoVecEnv(
+    UpstreamFactory("pick_bucket", "inspire"),
+    python="<this repo>/.venv/bin/python",
+    num_envs=16,
+    run_seed=0,
+    device="cuda",
+)
+obs, _ = env.reset()
+obs, reward, terminated, truncated, info = env.step(actions)  # actions in [-1, 1], shape (16, env.action_dim)
+```
+
+Episodes autoreset inside `step`; `info["final_obs"]` is the last observation of an ended episode. The first
+success is `terminated`, the horizon is `truncated` (the observation has no time), so a learner must
+bootstrap truncated transitions from `final_obs`. `env.spec` holds the horizon, the discount, the action and
+observation layouts and the seed ranges. Training scene seeds are derived from `run_seed`, the worker and the
+episode counter, and never fall into upstream's test, smoke or demo seed ranges.
+
 ## Tests
 
 ```
 uv run pytest -q          # includes the tests that build MuJoCo scenes (marker `sim`)
+# one test needs a second interpreter with numpy and torch only: DEXJOCO_CLIENT_PYTHON=<path to its python>
 uv run pytest -q -m "not sim"
 uv run ruff check && uv run basedpyright
 ```
