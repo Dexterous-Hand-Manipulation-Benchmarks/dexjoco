@@ -193,6 +193,9 @@ class MujocoSimulation:
             return full[mask]
 
         add("state", state, privileged=False)
+        # The arm is pulled towards its home posture in the null space (base env :56-57), so the policy needs the joint
+        # positions; the TCP pose alone does not fix them. Upstream indexes qpos with the arm's dof ids too (:392).
+        add("arm_qpos", lambda: data.qpos[env._arm_dof_ids].copy(), privileged=False)
         add("arm_qvel", lambda: data.qvel[env._arm_dof_ids].copy(), privileged=False)
         add("hand_qvel", lambda: data.qvel[hand_dofs].copy(), privileged=False)
         for name in objects.free:

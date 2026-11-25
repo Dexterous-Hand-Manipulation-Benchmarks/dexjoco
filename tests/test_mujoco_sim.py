@@ -42,6 +42,15 @@ def test_privileged_blocks_come_after_the_proprioceptive_ones(simulation: Mujoco
     assert any(flags) and not all(flags)
 
 
+def test_proprioception_holds_the_seven_arm_joint_positions(simulation: MujocoSimulation) -> None:
+    observation = simulation.reset(simulation.spec.seeds.train_start + 4)
+    env = simulation._env  # pyright: ignore[reportPrivateUsage]
+    block = simulation.spec.observation.slice_of("arm_qpos")
+    assert block.stop - block.start == 7
+    assert block.stop <= simulation.spec.observation.proprioceptive_dim
+    assert np.array_equal(observation[block], env._data.qpos[env._arm_dof_ids])  # pyright: ignore[reportPrivateUsage]
+
+
 def test_state_block_equals_upstream_runtime_state(simulation: MujocoSimulation) -> None:
     seed = simulation.spec.seeds.train_start + 1
     observation = simulation.reset(seed)
