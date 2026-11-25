@@ -23,9 +23,13 @@ def test_libm_is_loaded_portably() -> None:
     assert numerics._fma(2.0, 3.0, 1.0) == 7.0
 
 
+def no_library(name: str) -> None:
+    return None
+
+
 def test_missing_libm_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
     numerics = importlib.import_module("dexjoco.numerics")
-    monkeypatch.setattr(ctypes.util, "find_library", lambda name: None)
+    monkeypatch.setattr(ctypes.util, "find_library", no_library)
     try:
         with pytest.raises(OSError, match="libm not found"):
             importlib.reload(numerics)
