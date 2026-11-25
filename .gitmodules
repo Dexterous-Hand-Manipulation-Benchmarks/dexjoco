@@ -1,0 +1,3 @@
+[submodule "upstream/dexjoco-x"]
+	path = upstream/dexjoco-x
+	url = https://github.com/dexjoco-x/DexJoCo-X-public
