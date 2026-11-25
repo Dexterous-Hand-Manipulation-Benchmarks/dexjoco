@@ -37,7 +37,7 @@ testpaths = ["tests"]
 markers = ["sim: builds MuJoCo scenes (slow, about 2 GB RAM each)"]
 
 [tool.ruff]
-line-length = 100
+line-length = 120
 extend-exclude = ["upstream"]
 
 [tool.ruff.lint]
