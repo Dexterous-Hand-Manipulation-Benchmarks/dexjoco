@@ -3,13 +3,14 @@
 import json
 import subprocess
 import sys
+from typing import Any
 
 import numpy as np
 import pytest
 import torch
 from numpy.typing import NDArray
 
-from dexjoco_bench.action_map import to_native
+from dexjoco_bench.action_map import from_native_hand, to_native
 from dexjoco_bench.mujoco_sim import (
     DIVERGENCE_WARNINGS,
     EVALUATION_DIR,
@@ -94,6 +95,7 @@ def test_free_object_angular_velocity_is_reported_in_the_world_frame(simulation:
     assert np.allclose(velocity, np.r_[linear, expected])
 
 
+RANDOM_POLICY_STEPS = 100
 HUGE_VELOCITY = 1e12  # above MuJoCo's limit for a plausible velocity (mjMAXVAL = 1e10)
 
 
@@ -113,9 +115,23 @@ def test_a_huge_velocity_is_a_divergence_although_mujoco_resets_the_state_itself
     simulation.step(zero_action(simulation))
 
 
-@pytest.mark.xfail(strict=True, reason="Inspire's home posture is its lower control limit: half of each range is dead")
-def test_no_hand_joint_has_a_zero_width_side(simulation: MujocoSimulation) -> None:
-    assert simulation.spec.action.sides[0].zero_width_sides == ()
+def test_random_actions_cover_the_whole_control_range_and_the_floor_policy_is_minus_one(
+    simulation: MujocoSimulation,
+) -> None:
+    side = simulation.spec.action.sides[0]
+    env = simulation._env  # pyright: ignore[reportPrivateUsage]
+    hand = env._native_ctrl_ids[side.side]  # pyright: ignore[reportPrivateUsage]
+    simulation.reset(simulation.spec.seeds.train_start + 5)
+    rng = np.random.default_rng(0)
+    data: Any = env._data  # pyright: ignore[reportPrivateUsage]
+    ctrl: list[NDArray[np.float64]] = []
+    for _ in range(RANDOM_POLICY_STEPS):
+        simulation.step(to_native(simulation.spec.action, rng.uniform(-1.0, 1.0, simulation.spec.action.dim)))
+        ctrl.append(np.array(data.ctrl[hand]))
+    low, high = np.asarray(side.ctrl_low), np.asarray(side.ctrl_high)
+    margin = 0.1 * (high - low)
+    assert np.all(np.min(ctrl, axis=0) <= low + margin) and np.all(np.max(ctrl, axis=0) >= high - margin)
+    assert np.array_equal(from_native_hand(side, np.asarray(side.home)), -np.ones(len(side.home)))  # Inspire only
 
 
 def test_reserved_seeds_cover_the_official_test_smoke_and_demo_scenes(simulation: MujocoSimulation) -> None:

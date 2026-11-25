@@ -7,7 +7,10 @@ from dexjoco_bench.spec import ACTION_LIMIT, TCP_DELTA_DIMS, ActionLayout, SideA
 
 
 def to_native_side(layout: ActionLayout, side: SideActionLayout, action: ArrayLike) -> NDArray[np.float64]:
-    """One side's upstream action: TCP deltas scaled linearly, hand targets affine on each side of home.
+    """One side's upstream action: TCP deltas and hand targets, both linear in the action.
+
+    A hand target is the point of the actuator's control range at fraction (a + 1) / 2: -1 is the lower limit, +1 the
+    upper one, whatever the home posture.
 
     Rescaled and clipped in float64 so that upstream's bound checks (tolerance 1e-9) cannot fire.
     """
@@ -16,11 +19,16 @@ def to_native_side(layout: ActionLayout, side: SideActionLayout, action: ArrayLi
         raise ValueError(f"The {side.side} action has shape {unit.shape}, expected ({side.dim},).")
     tcp: NDArray[np.float64] = unit[:TCP_DELTA_DIMS] * np.r_[[layout.max_translation] * 3, [layout.max_rotation] * 3]
     hand_unit = unit[TCP_DELTA_DIMS:]
-    offset: NDArray[np.float64] = np.where(hand_unit >= 0.0, hand_unit * side.gain_up, hand_unit * side.gain_down)
-    hand: NDArray[np.float64] = np.clip(
-        np.asarray(side.home) + offset, np.asarray(side.ctrl_low), np.asarray(side.ctrl_high)
-    )
+    fraction = (hand_unit + 1.0) / 2.0
+    hand: NDArray[np.float64] = np.asarray(side.ctrl_low) * (1.0 - fraction) + np.asarray(side.ctrl_high) * fraction
     return np.concatenate([tcp, hand])
+
+
+def from_native_hand(side: SideActionLayout, target: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The agent action that `to_native_side` maps to this hand target, e.g. for a scripted policy holding home."""
+    low, high = np.asarray(side.ctrl_low), np.asarray(side.ctrl_high)
+    inverse: NDArray[np.float64] = 2.0 * (target - low) / (high - low) - 1.0
+    return inverse
 
 
 def to_native(layout: ActionLayout, action: ArrayLike) -> dict[str, NDArray[np.float64]]:

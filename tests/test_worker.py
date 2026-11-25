@@ -99,9 +99,10 @@ def test_non_finite_state_ends_the_episode_as_nan_and_the_worker_keeps_running()
     assert w.step(ZERO_ACTION).cause == EndCause.NONE
 
 
-def test_zero_action_reaches_the_simulation_as_home_without_tcp_motion() -> None:
+def test_zero_action_reaches_the_simulation_as_mid_range_without_tcp_motion() -> None:
     observation = from_wire(worker().step(ZERO_ACTION).observation)
-    assert observation[FIRST_HAND_TARGET_ENTRY] == pytest.approx(SPEC.action.sides[0].home[0])
+    side = SPEC.action.sides[0]
+    assert observation[FIRST_HAND_TARGET_ENTRY] == pytest.approx((side.ctrl_low[0] + side.ctrl_high[0]) / 2)
     assert observation[FIRST_TCP_DELTA_ENTRY] == 0.0
     assert TCP_DELTA_DIMS == 6
 

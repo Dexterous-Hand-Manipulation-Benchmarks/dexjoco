@@ -2,7 +2,7 @@ import pickle
 
 import pytest
 
-from dexjoco_bench.spec import ObsBlock, ObservationLayout, SeedPolicy, SideActionLayout
+from dexjoco_bench.spec import ObsBlock, ObservationLayout, SeedPolicy
 
 from .helpers import FAKE_EXCLUDED, FAKE_TRAIN_START, FAKE_TRAIN_WIDTH, fake_spec
 
@@ -49,9 +49,3 @@ def test_observation_slices_follow_the_block_order() -> None:
     assert layout.proprioceptive_dim == 3
     with pytest.raises(KeyError, match="No observation block named 'c'"):
         layout.slice_of("c")
-
-
-def test_side_with_home_at_a_limit_names_the_joint_and_the_dead_side() -> None:
-    side = SideActionLayout("right", ("a", "b"), (0.0, 0.5), (0.0, 0.0), (1.0, 1.0))
-    assert side.zero_width_sides == ("a:down",)
-    assert fake_spec().action.sides[0].zero_width_sides == ()

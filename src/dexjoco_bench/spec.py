@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from enum import Enum
 
 import numpy as np
-from numpy.typing import NDArray
 
 # The agent-facing action range per dimension; every action is clipped to it before it is rescaled.
 ACTION_LIMIT = 1.0
@@ -24,7 +23,10 @@ class EndSemantics(Enum):
 
 @dataclass(frozen=True, slots=True)
 class SideActionLayout:
-    """The actions of one arm with its hand: 6 TCP deltas, then one absolute target per hand actuator."""
+    """The actions of one arm with its hand: 6 TCP deltas, then one absolute target per hand actuator.
+
+    `home` is the posture the hand starts in; it only names a scripted policy (`from_native_hand`).
+    """
 
     side: str
     hand_actuators: tuple[str, ...]
@@ -35,25 +37,6 @@ class SideActionLayout:
     @property
     def dim(self) -> int:
         return TCP_DELTA_DIMS + len(self.hand_actuators)
-
-    @property
-    def gain_up(self) -> NDArray[np.float64]:
-        """Hand target change per unit of positive action: from home to the upper control limit."""
-        return np.asarray(self.ctrl_high) - np.asarray(self.home)
-
-    @property
-    def gain_down(self) -> NDArray[np.float64]:
-        """Hand target change per unit of negative action: from the lower control limit to home."""
-        return np.asarray(self.home) - np.asarray(self.ctrl_low)
-
-    @property
-    def zero_width_sides(self) -> tuple[str, ...]:
-        """Actuators whose home is at a control limit, so one half of their action range does nothing."""
-        return tuple(
-            f"{name}:{'up' if up == 0.0 else 'down'}"
-            for name, up, down in zip(self.hand_actuators, self.gain_up, self.gain_down, strict=True)
-            if up == 0.0 or down == 0.0
-        )
 
 
 @dataclass(frozen=True, slots=True)
