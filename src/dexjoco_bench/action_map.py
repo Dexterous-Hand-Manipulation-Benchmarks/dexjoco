@@ -31,6 +31,12 @@ def from_native_hand(side: SideActionLayout, target: NDArray[np.float64]) -> NDA
     return inverse
 
 
+def home_action(layout: ActionLayout) -> NDArray[np.float32]:
+    """The scripted floor policy: no TCP motion and every hand held at its home posture, as an agent action."""
+    sides = [np.r_[np.zeros(TCP_DELTA_DIMS), from_native_hand(side, np.asarray(side.home))] for side in layout.sides]
+    return np.concatenate(sides).astype(np.float32)
+
+
 def to_native(layout: ActionLayout, action: ArrayLike) -> dict[str, NDArray[np.float64]]:
     """The upstream action of every side, from the flat agent action."""
     flat = np.asarray(action, dtype=np.float64)

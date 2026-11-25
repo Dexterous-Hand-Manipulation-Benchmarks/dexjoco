@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from dexjoco_bench.action_map import from_native_hand, to_native, to_native_side
+from dexjoco_bench.action_map import from_native_hand, home_action, to_native, to_native_side
 from dexjoco_bench.spec import TCP_DELTA_DIMS, ActionLayout, SideActionLayout
 
 from .helpers import FAKE_MAX_ROTATION, FAKE_MAX_TRANSLATION, fake_spec
@@ -87,3 +87,9 @@ def test_bimanual_actions_are_concatenated_right_then_left() -> None:
 def test_wrong_action_size_is_an_error_naming_the_expected_size() -> None:
     with pytest.raises(ValueError, match="expected"):
         to_native(LAYOUT, np.zeros(3))
+
+
+def test_home_action_maps_to_the_home_posture_without_tcp_motion() -> None:
+    native = to_native(LAYOUT, home_action(LAYOUT))["right"]
+    assert np.array_equal(native[:TCP_DELTA_DIMS], np.zeros(TCP_DELTA_DIMS))
+    assert np.allclose(native[TCP_DELTA_DIMS:], SIDE.home, atol=1e-6)  # float32 action
