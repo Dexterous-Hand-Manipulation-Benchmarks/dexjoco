@@ -1,0 +1,160 @@
+"""The real DexJoCo-X bimanual microwave task (Inspire, both hands) behind the worker protocol."""
+
+import importlib
+import sys
+from typing import Any
+
+import numpy as np
+import pytest
+import torch
+from numpy.typing import NDArray
+
+from dexjoco_bench.action_map import to_native
+from dexjoco_bench.eval_protocol import eval_scenes
+from dexjoco_bench.mujoco_sim import MujocoSimulation
+from dexjoco_bench.pool import DexJocoVecEnv
+from dexjoco_bench.simulation import NativeAction, UpstreamFactory
+from dexjoco_bench.upstream import address
+from dexjoco_bench.upstream_tasks import MICROWAVE_GAMMA
+
+from .state_comparison import assert_state_block_equals_upstream_runtime
+
+pytestmark = pytest.mark.sim
+
+mujoco: Any = importlib.import_module("mujoco")  # untyped library
+
+TASK, HAND = "bimanual_microwave_cook", "inspire"
+SIDES = ("right", "left")
+ARM_JOINTS = 7
+HAND_ACTUATORS = 6
+HORIZON = 1100
+FIRST_TEST_SEED = 10_000_000  # evaluation/README.md: 10_000_000 + task index 0 * 1000
+DOOR_ANGLE = 0.5  # rad, opens towards negative qpos
+POOL_STEPS = 5
+ACTION_SCALE = 0.3
+# Upstream's interior box of the microwave: sites int_p0, int_px, int_py, int_pz span it in the microwave's frame.
+INTERIOR_SITES = ("int_p0", "int_px", "int_py", "int_pz")
+
+
+@pytest.fixture(scope="module")
+def simulation() -> MujocoSimulation:
+    return MujocoSimulation(TASK, HAND)
+
+
+def zero_action(simulation: MujocoSimulation) -> NativeAction:
+    return to_native(simulation.spec.action, np.zeros(simulation.spec.action.dim))
+
+
+def test_the_spec_has_both_sides_with_the_bimanual_bounds_and_the_task_discount(simulation: MujocoSimulation) -> None:
+    spec = simulation.spec
+    assert [side.side for side in spec.action.sides] == list(SIDES)
+    assert spec.action.dim == len(SIDES) * (6 + HAND_ACTUATORS)
+    assert (spec.action.max_translation, spec.action.max_rotation) == (0.08, 0.30)  # environments.py:109-110
+    assert (spec.horizon, spec.gamma) == (HORIZON, MICROWAVE_GAMMA)
+    assert [m.name for m in spec.progress] == ["max_door_angle", "hot_dog_inside", "button_contact"]
+
+
+def test_the_state_block_holds_both_sides_and_equals_upstream_runtime_state(simulation: MujocoSimulation) -> None:
+    assert_state_block_equals_upstream_runtime(simulation, simulation.spec.seeds.train_start + 1)
+
+
+def test_proprioception_holds_the_arm_joints_of_both_sides_right_first(simulation: MujocoSimulation) -> None:
+    observation = simulation.reset(simulation.spec.seeds.train_start + 2)
+    for _ in range(3):
+        observation = simulation.step(zero_action(simulation)).observation
+    env = simulation._env  # pyright: ignore[reportPrivateUsage]
+    joints = [env._model.joint(f"joint{k}_{side}") for side in SIDES for k in range(1, ARM_JOINTS + 1)]  # pyright: ignore[reportPrivateUsage]
+    observed = simulation.spec.observation
+    expected_qpos = [env._data.qpos[address(joint.qposadr)] for joint in joints]  # pyright: ignore[reportPrivateUsage]
+    expected_qvel = [env._data.qvel[address(joint.dofadr)] for joint in joints]  # pyright: ignore[reportPrivateUsage]
+    assert np.array_equal(observation[observed.slice_of("arm_qpos")], expected_qpos)
+    assert np.array_equal(observation[observed.slice_of("arm_qvel")], expected_qvel)
+    assert observed.slice_of("hand_qvel").stop - observed.slice_of("hand_qvel").start == len(SIDES) * 12
+
+
+def test_the_privileged_block_holds_the_hot_dog_the_door_and_the_microwave_height(simulation: MujocoSimulation) -> None:
+    observed = simulation.spec.observation
+    privileged = [block.name for block in observed.blocks if block.privileged]
+    assert privileged == ["hot_dog_free_pose", "hot_dog_free_velocity", "microjoint", "microwave_position"]
+    observation = simulation.reset(simulation.spec.seeds.train_start + 3)
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    data = env._data
+    hot_dog = observation[observed.slice_of("hot_dog_free_pose")]
+    assert np.allclose(hot_dog[:3], env._hot_dog_ori_pose[:3])  # the pose upstream sets at reset
+    assert abs(np.dot(hot_dog[3:], env._hot_dog_ori_pose[3:])) == pytest.approx(1.0)
+    assert np.array_equal(observation[observed.slice_of("microjoint")], [0.0, 0.0])  # closed and at rest
+    microwave = data.body("microwave_object").xpos
+    assert np.allclose(observation[observed.slice_of("microwave_position")], microwave, atol=1e-9)
+
+
+def progress_after_forward(simulation: MujocoSimulation) -> tuple[float, ...]:
+    env = simulation._env  # pyright: ignore[reportPrivateUsage]
+    mujoco.mj_forward(env._model, env._data)  # pyright: ignore[reportPrivateUsage]
+    return simulation._task.progress()  # pyright: ignore[reportPrivateUsage]
+
+
+def test_progress_at_rest_is_a_closed_door_and_nothing_inside_or_pressed(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 4)
+    assert simulation.step(zero_action(simulation)).progress == (0.0, 0.0, 0.0)
+
+
+def test_progress_reports_the_door_angle(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 5)
+    env = simulation._env  # pyright: ignore[reportPrivateUsage]
+    env._data.qpos[address(env._model.joint("microjoint").qposadr)] = -DOOR_ANGLE  # pyright: ignore[reportPrivateUsage]
+    assert progress_after_forward(simulation)[0] == pytest.approx(DOOR_ANGLE)
+
+
+def test_progress_agrees_with_upstreams_inside_test_for_a_hot_dog_in_the_microwave(
+    simulation: MujocoSimulation,
+) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 6)
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    model, data = env._model, env._data
+    corners = np.array([model.site(name).pos for name in INTERIOR_SITES])
+    centre_local = (corners.min(axis=0) + corners.max(axis=0)) / 2
+    body = data.body("microwave_object")
+    centre = body.xpos + body.xmat.reshape(3, 3) @ centre_local
+    data.qpos[address(model.joint("hot_dog_free").qposadr) : address(model.joint("hot_dog_free").qposadr) + 3] = centre
+    assert progress_after_forward(simulation)[1] == 1.0
+    assert env.hot_dog_inside_microwave(margin=0.01)
+    assert env._compute_success() == (progress_after_forward(simulation)[2] == 1.0)  # door closed, no button contact
+
+
+def test_progress_reports_a_contact_with_the_start_button(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 7)
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    model, data = env._model, env._data
+    qpos = address(model.joint("hot_dog_free").qposadr)
+    data.qpos[qpos : qpos + 3] = data.geom("start_button").xpos
+    assert progress_after_forward(simulation)[2] == 1.0
+    data.qpos[qpos + 2] += 0.5
+    assert progress_after_forward(simulation)[2] == 0.0
+
+
+def test_the_official_test_scenes_of_the_task_start_at_its_seed_block() -> None:
+    scenes = eval_scenes(TASK)
+    assert len(scenes) == 150
+    assert [s.scene_seed for s in scenes[:3]] == [FIRST_TEST_SEED + i for i in range(3)]
+
+
+def test_two_workers_step_the_bimanual_task_and_log_its_progress_under_the_spec_names() -> None:
+    env = DexJocoVecEnv(UpstreamFactory(TASK, HAND), sys.executable, num_envs=2, run_seed=1)
+    try:
+        assert env.spec.action.dim == 24
+        obs = env.reset()[0]
+        info: dict[str, Any] = {}
+        assert obs.shape == (2, env.spec.observation.dim)
+        generator = torch.Generator().manual_seed(0)
+        for _ in range(POOL_STEPS):
+            obs, _, _, _, info = env.step(ACTION_SCALE * torch.randn(2, env.action_dim, generator=generator))
+        assert bool(torch.isfinite(obs).all())
+        assert all(measure.name in info["log"] for measure in env.spec.progress)
+    finally:
+        env.close()
+
+
+def test_a_wrong_number_of_sides_is_refused(simulation: MujocoSimulation) -> None:
+    action: NDArray[np.float64] = np.zeros(6 + HAND_ACTUATORS)
+    with pytest.raises(ValueError):
+        simulation.step((action,))

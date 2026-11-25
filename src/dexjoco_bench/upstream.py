@@ -86,6 +86,15 @@ class BucketEnv(SimEnvInternals, Protocol):
     _bucket_bottom_site_ids: list[int]
 
 
+class MicrowaveEnv(SimEnvInternals, Protocol):
+    _panda_right_dof_ids: NDArray[np.int_]
+    _panda_left_dof_ids: NDArray[np.int_]
+
+    def hot_dog_inside_microwave(self, margin: float = 0.0) -> bool: ...
+
+    def _geom_in_contact(self, target_geom_name: str, dist_threshold: float = 0.0) -> bool: ...
+
+
 def address(value: NDArray[np.int_]) -> int:
     """A joint's address in qpos or qvel; mujoco returns it as an array with one element."""
     return int(value.item())

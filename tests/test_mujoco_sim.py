@@ -1,8 +1,6 @@
 """The real DexJoCo-X simulation (pick bucket, Inspire) behind the worker protocol."""
 
 import importlib
-import json
-import subprocess
 import sys
 from typing import Any
 
@@ -12,14 +10,15 @@ import torch
 from numpy.typing import NDArray
 
 from dexjoco_bench.action_map import home_action, to_native
-from dexjoco_bench.eval_protocol import EVALUATION_DIR, load_protocol
+from dexjoco_bench.eval_protocol import load_protocol
 from dexjoco_bench.mujoco_sim import DIVERGENCE_WARNINGS, MujocoSimulation, reserved_scene_seeds
 from dexjoco_bench.pool import DexJocoVecEnv
 from dexjoco_bench.simulation import NativeAction, SimulationDiverged, UpstreamFactory
 from dexjoco_bench.spec import TCP_DELTA_DIMS, SeedPolicy
-from dexjoco_bench.state_layout import STATE_DIM
 from dexjoco_bench.upstream import address
 from dexjoco_bench.upstream_tasks import BUCKET_CORNER_SITES
+
+from .state_comparison import assert_state_block_equals_upstream_runtime
 
 pytestmark = pytest.mark.sim
 
@@ -54,21 +53,7 @@ def test_proprioception_holds_the_seven_arm_joint_positions(simulation: MujocoSi
 
 
 def test_state_block_equals_upstream_runtime_state(simulation: MujocoSimulation) -> None:
-    seed = simulation.spec.seeds.train_start + 1
-    observation = simulation.reset(seed)
-    command = [sys.executable, "tests/upstream_state.py", TASK, HAND, str(seed), str(EVALUATION_DIR)]
-    upstream = json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
-    mask = np.asarray(upstream["mask"], dtype=bool)
-    assert simulation.spec.observation.state_mask == tuple(mask)
-    ours = np.zeros(STATE_DIM)
-    ours[mask] = observation[simulation.spec.observation.slice_of("state")]
-    theirs = np.asarray(upstream["state"], dtype=np.float64)
-    quaternion = slice(3, 7)  # same rotation, sign chosen by us
-    assert abs(np.dot(ours[quaternion], theirs[quaternion])) == pytest.approx(1.0, abs=1e-6)
-    rest = np.ones(STATE_DIM, dtype=bool)
-    rest[quaternion] = False
-    # upstream's float32 state against our float64 values
-    assert np.allclose(ours[rest], theirs[rest], atol=1e-6)
+    assert_state_block_equals_upstream_runtime(simulation, simulation.spec.seeds.train_start + 1)
 
 
 def rotation_matrix(quaternion: NDArray[np.float64]) -> NDArray[np.float64]:
