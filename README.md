@@ -56,6 +56,11 @@ bootstrap truncated transitions from `final_obs`. `env.spec` holds the horizon, 
 observation layouts and the seed ranges. Training scene seeds are derived from `run_seed`, the worker and the
 episode counter, and never fall into upstream's test, smoke or demo seed ranges.
 
+Adapter contract:
+- A transition whose `info["log"]["nan"]` is 1 (the simulation diverged) must be dropped by the adapter and not
+  stored in a replay buffer: its observation is the last finite one, so it would be a terminal self-loop with
+  reward 0.
+
 ## Tests
 
 ```
