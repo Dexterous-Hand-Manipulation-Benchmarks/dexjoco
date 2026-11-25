@@ -1,0 +1,49 @@
+diff --git a/simulator/dexjoco/benchmark6/environments.py b/simulator/dexjoco/benchmark6/environments.py
+index f6994f3..6912e39 100644
+--- a/simulator/dexjoco/benchmark6/environments.py
++++ b/simulator/dexjoco/benchmark6/environments.py
+@@ -54,6 +54,8 @@ class Common:
+                           hand_home=np.asarray(spec["home"]), hand_type="benchmark6")
+             if self.task != "click_mouse":
+                 kwargs.update(arm_pos_gain_base=3600., arm_ori_gain_base=3600., arm_damping_ratio=1.)
++            if self.task == "pick_bucket":
++                kwargs["image_obs"] = bool(pixels)
+         else:
+             for side, spec in sides.items():
+                 kwargs[side+"_hand_joint_names"] = tuple(spec["joint_names"])
+diff --git a/simulator/dexjoco/sim/envs/panda_pick_bucket_inspire_base_env.py b/simulator/dexjoco/sim/envs/panda_pick_bucket_inspire_base_env.py
+index e4ebb60..de7bf61 100644
+--- a/simulator/dexjoco/sim/envs/panda_pick_bucket_inspire_base_env.py
++++ b/simulator/dexjoco/sim/envs/panda_pick_bucket_inspire_base_env.py
+@@ -148,7 +148,7 @@ class PandaPickBucketGymEnv(MujocoGymEnv):
+         # Observation space
+         state_space = spaces.Dict(
+             {
+-                "tcp_pose": spaces.Box(-np.inf, np.inf, shape=(7,)),
++                "tcp_pose": spaces.Box(-np.inf, np.inf, shape=(7,), dtype=np.float64),
+                 "gripper_pose": spaces.Box(
+                     -np.inf, np.inf, shape=(self._n_hand,), dtype=np.float32
+                 ),
+@@ -674,14 +674,14 @@ class PandaPickBucketGymEnv(MujocoGymEnv):
+             "table_delta_height": np.asarray([self.delta_h], dtype=np.float64),
+         }
+ 
+-        # if self.image_obs:
+-        obs["images"] = {}
+-        (
+-            obs["images"]["random_camera" if self.randomize else "front"],
+-            obs["images"]["ego_left"],
+-            obs["images"]["ego_right"],
+-            obs["images"]["wrist"],
+-        ) = self.render()
++        if self.image_obs:
++            obs["images"] = {}
++            (
++                obs["images"]["random_camera" if self.randomize else "front"],
++                obs["images"]["ego_left"],
++                obs["images"]["ego_right"],
++                obs["images"]["wrist"],
++            ) = self.render()
+ 
+         return obs
+ 

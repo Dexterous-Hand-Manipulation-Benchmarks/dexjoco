@@ -58,3 +58,8 @@ def test_same_scene_seed_gives_identical_observations() -> None:
     second = rollout(make_upstream_env(TASK, HAND, SCENE_SEED))
     assert [digest(o) for o in first] == [digest(o) for o in second]
 
+
+def test_observation_space_contains_observation() -> None:
+    env = make_upstream_env(TASK, HAND, SCENE_SEED)
+    for obs in rollout(env):
+        assert env.observation_space.contains(obs)
