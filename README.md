@@ -76,10 +76,13 @@ hot dog pose and velocity, door angle and velocity, the microwave's position, wh
 `dexjoco_bench.evaluation.evaluate(env, policy, scenes)` plays upstream's test scenes (`eval_scenes("pick_bucket")`:
 150 scene seeds `10_000_000 + task index * 1000 + i` and policy seeds 17 to 166, read from upstream's
 `eval_protocol.json`) with a deterministic policy, each episode to its first success or the horizon. The result holds
-per-episode success, time to success, return and progress, and the success rate with its binomial standard error.
+per-episode success, time to success, return and progress, and the success rate with its Wilson 95 % interval (the
+evaluation noise of one checkpoint on these scenes; not the variation between training seeds).
 `info["log"]` carries the same progress at the end of every training episode, under the names in `env.spec.progress`
-(NaN where no episode ended). Pick bucket: `min_hand_food_distance`, `max_food_height`, `food_in_bucket`,
-`max_bucket_lift`. Microwave: `max_door_angle` (rad), `hot_dog_inside` and `button_contact` (flags: at any step of the
+(NaN where no episode ended). Pick bucket: `min_wrist_food_distance` (the wrist flange, not the fingertips),
+`max_food_rise` (food z minus its z at reset, since the table height varies), `hand_food_contact` (flag: a hand geom
+touches a food geom at any step), `food_in_bucket`, `max_bucket_lift`. Every measure is read after the physics step
+like upstream's success test, so it lags the state by one substep (2 ms). Microwave: `max_door_angle` (rad), `hot_dog_inside` and `button_contact` (flags: at any step of the
 episode).
 
 `uv run python scripts/floor_check.py --task bimanual_microwave_cook --scenes 5` plays the constant policy that holds the home posture; it must not

@@ -17,7 +17,7 @@ pytestmark = pytest.mark.sim
 
 TASK, HAND = "pick_bucket", "inspire"
 MAX_PLAUSIBLE_DISTANCE = 2.0  # metres; the whole workspace is well inside
-MAX_PLAUSIBLE_HEIGHT = 3.0
+RESTING_RISE_BOUND = 0.005  # metres; a food that nobody touches stays on the table
 RESTING_LIFT_BOUND = 0.01  # metres; a hand that does not move lifts nothing
 
 
@@ -53,6 +53,6 @@ def test_progress_of_the_floor_episodes_is_finite_and_plausible(floor: Evaluatio
     for episode in floor.episodes:
         p = episode.progress
         assert all(map(math.isfinite, p.values()))
-        assert 0.0 < p["min_hand_food_distance"] < MAX_PLAUSIBLE_DISTANCE
-        assert 0.0 < p["max_food_height"] < MAX_PLAUSIBLE_HEIGHT
+        assert 0.0 < p["min_wrist_food_distance"] < MAX_PLAUSIBLE_DISTANCE
+        assert abs(p["max_food_rise"]) < RESTING_RISE_BOUND and p["hand_food_contact"] == 0.0
         assert p["food_in_bucket"] == 0.0 and p["max_bucket_lift"] < RESTING_LIFT_BOUND

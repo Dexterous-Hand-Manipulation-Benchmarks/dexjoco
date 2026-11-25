@@ -1,0 +1,119 @@
+"""The pick bucket progress measures and the success path on the real simulation (Inspire)."""
+
+# pyright: reportPrivateUsage=false
+
+import importlib
+from typing import Any
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
+
+from dexjoco_bench.action_map import home_action, to_native
+from dexjoco_bench.messages import EndCause
+from dexjoco_bench.mujoco_sim import MujocoSimulation
+from dexjoco_bench.reward import SuccessReward
+from dexjoco_bench.simulation import NativeAction
+from dexjoco_bench.upstream import address
+from dexjoco_bench.upstream_tasks import BUCKET_CORNER_SITES, FOOD_BODY
+from dexjoco_bench.worker import Worker
+
+pytestmark = pytest.mark.sim
+
+mujoco: Any = importlib.import_module("mujoco")  # untyped library
+
+TASK, HAND = "pick_bucket", "inspire"
+FOOD_JOINT = "boxed_food_0_freejoint"
+BUCKET_JOINT = "bucket_root"
+SCENES = (1, 2, 3)  # offsets from the first training seed: three table heights
+REST_RISE_BOUND = 0.005  # m; the food settles on the table at most this far in the first step
+LIFT = 0.2  # m, above the 0.15 that upstream's success test asks of the bucket
+EXPECTED_MEASURES = (
+    "min_wrist_food_distance",
+    "max_food_rise",
+    "hand_food_contact",
+    "food_in_bucket",
+    "max_bucket_lift",
+)
+WRIST_DISTANCE, FOOD_RISE, CONTACT, IN_BUCKET, BUCKET_LIFT = range(len(EXPECTED_MEASURES))
+
+
+@pytest.fixture(scope="module")
+def simulation() -> MujocoSimulation:
+    return MujocoSimulation(TASK, HAND)
+
+
+def hold(simulation: MujocoSimulation) -> NativeAction:
+    return to_native(simulation.spec.action, home_action(simulation.spec.action))
+
+
+def place_food(simulation: MujocoSimulation, position: NDArray[np.float64]) -> None:
+    """Put the food at `position` at rest, as a teleport between a reset and the next step."""
+    env: Any = simulation._env
+    joint = env._model.joint(FOOD_JOINT)
+    qpos_at, dof_at = address(joint.qposadr), address(joint.dofadr)
+    env._data.qpos[qpos_at : qpos_at + 3] = position
+    env._data.qvel[dof_at : dof_at + 6] = 0.0
+    mujoco.mj_forward(env._model, env._data)
+
+
+def food_position(simulation: MujocoSimulation) -> NDArray[np.float64]:
+    env: Any = simulation._env
+    return np.array(env._data.body(FOOD_BODY).xpos, dtype=np.float64)
+
+
+def test_the_spec_names_the_five_measures_in_order(simulation: MujocoSimulation) -> None:
+    assert tuple(m.name for m in simulation.spec.progress) == EXPECTED_MEASURES
+
+
+@pytest.mark.parametrize("offset", SCENES)
+def test_a_resting_food_has_no_rise_and_no_hand_contact_whatever_the_table_height(
+    simulation: MujocoSimulation, offset: int
+) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + offset)
+    progress = simulation.step(hold(simulation)).progress
+    assert abs(progress[FOOD_RISE]) < REST_RISE_BOUND
+    assert progress[CONTACT] == 0.0 and progress[IN_BUCKET] == 0.0
+
+
+def test_the_rise_is_measured_from_the_food_at_reset(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 4)
+    place_food(simulation, food_position(simulation) + [0.0, 0.0, 0.1])
+    assert simulation.step(hold(simulation)).progress[FOOD_RISE] == pytest.approx(0.1, abs=0.02)  # it starts falling
+
+
+def test_a_food_inside_a_hand_geom_is_in_contact_and_a_distant_one_is_not(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 5)
+    env: Any = simulation._env
+    start = food_position(simulation)
+    readouts: Any = simulation._task
+    hand_geoms = np.flatnonzero(readouts._hand_geoms & (env._model.geom_contype > 0))
+    assert len(hand_geoms)
+    place_food(simulation, np.array(env._data.geom_xpos[hand_geoms[0]]))
+    assert simulation.step(hold(simulation)).progress[CONTACT] == 1.0
+    simulation.reset(simulation.spec.seeds.train_start + 5)
+    place_food(simulation, start + [0.0, 0.0, 0.3])
+    assert simulation.step(hold(simulation)).progress[CONTACT] == 0.0
+
+
+def test_the_wrist_distance_is_to_the_tcp_site_that_the_actions_move(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 6)
+    env: Any = simulation._env
+    progress = simulation.step(hold(simulation)).progress
+    tcp = np.array(env._data.site_xpos[env._tcp_sites["right"]])
+    assert progress[WRIST_DISTANCE] == pytest.approx(np.linalg.norm(tcp - food_position(simulation)), abs=0.01)
+
+
+def test_a_food_in_a_lifted_bucket_is_a_success_through_the_worker() -> None:
+    simulation = MujocoSimulation(TASK, HAND)
+    worker = Worker(simulation, SuccessReward(), worker_id=0, run_seed=0)
+    worker.reset()
+    env: Any = simulation._env
+    joint = env._model.joint(BUCKET_JOINT)
+    qpos_at = address(joint.qposadr)
+    env._data.qpos[qpos_at + 2] += LIFT
+    mujoco.mj_forward(env._model, env._data)
+    corners = np.array([env._data.site(name).xpos for name in BUCKET_CORNER_SITES])
+    place_food(simulation, corners.mean(axis=0))
+    reply = worker.step(home_action(simulation.spec.action))
+    assert reply.cause == EndCause.SUCCESS and reply.reward == 1.0

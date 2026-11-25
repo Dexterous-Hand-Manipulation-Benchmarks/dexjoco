@@ -15,20 +15,23 @@ STEP_ENTRY = 1
 FIRST_HAND_TARGET_ENTRY = 2
 FIRST_TCP_DELTA_ENTRY = 3
 FAKE_OBS_DIM = 4
-HAND_FOOD_DISTANCE = "min_hand_food_distance"
-FOOD_HEIGHT = "max_food_height"
+WRIST_FOOD_DISTANCE = "min_wrist_food_distance"
+FOOD_RISE = "max_food_rise"
+HAND_FOOD_CONTACT = "hand_food_contact"
 FOOD_IN_BUCKET = "food_in_bucket"
 BUCKET_LIFT = "max_bucket_lift"
 FAKE_MEASURES = (
-    ProgressMeasure(HAND_FOOD_DISTANCE, Aggregate.MIN),
-    ProgressMeasure(FOOD_HEIGHT, Aggregate.MAX),
+    ProgressMeasure(WRIST_FOOD_DISTANCE, Aggregate.MIN),
+    ProgressMeasure(FOOD_RISE, Aggregate.MAX),
+    ProgressMeasure(HAND_FOOD_CONTACT, Aggregate.MAX),
     ProgressMeasure(FOOD_IN_BUCKET, Aggregate.MAX),
     ProgressMeasure(BUCKET_LIFT, Aggregate.MAX),
 )
-# Progress after step n: the distance falls and the food and the bucket rise with n; the food is in the bucket from
-# step FOOD_IN_BUCKET_STEP on.
+# Progress after step n: the distance falls and the food and the bucket rise with n; the hand touches the food from
+# step HAND_FOOD_CONTACT_STEP on and the food is in the bucket from step FOOD_IN_BUCKET_STEP on.
 FAKE_START_DISTANCE = 10.0
-FAKE_HEIGHT_PER_STEP = 0.1
+FAKE_RISE_PER_STEP = 0.1
+HAND_FOOD_CONTACT_STEP = 2
 FAKE_LIFT_PER_STEP = 0.01
 FOOD_IN_BUCKET_STEP = 3
 HANG_S = 3600.0  # "forever" for a test; the pool kills the worker
@@ -75,7 +78,8 @@ class FakeSimulation:
         right = action[0]
         progress = (
             FAKE_START_DISTANCE - self._steps,
-            FAKE_HEIGHT_PER_STEP * self._steps,
+            FAKE_RISE_PER_STEP * self._steps,
+            float(self._steps >= HAND_FOOD_CONTACT_STEP),
             float(self._steps >= FOOD_IN_BUCKET_STEP),
             FAKE_LIFT_PER_STEP * self._steps,
         )

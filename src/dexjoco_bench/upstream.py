@@ -45,6 +45,11 @@ class Model(Protocol):
 
     actuator_ctrlrange: NDArray[np.float64]
     qpos0: NDArray[np.float64]
+    ngeom: int
+    nbody: int
+    geom_bodyid: NDArray[np.int_]
+    body_parentid: NDArray[np.int_]
+    site_bodyid: NDArray[np.int_]
 
     def joint(self, name: str, /) -> JointView: ...
 
@@ -53,8 +58,17 @@ class Model(Protocol):
     def body(self, name: str, /) -> BodyView: ...
 
 
+class ContactView(Protocol):
+    geom1: NDArray[np.int_]
+    geom2: NDArray[np.int_]
+    dist: NDArray[np.float64]
+
+
 class Data(Protocol):
     """The parts of `mujoco.MjData` that we read."""
+
+    ncon: int
+    contact: ContactView
 
     qpos: NDArray[np.float64]
     qvel: NDArray[np.float64]

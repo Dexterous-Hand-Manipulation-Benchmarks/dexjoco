@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 
 from dexjoco_bench.progress import ProgressSample
 from dexjoco_bench.spec import Aggregate, ProgressMeasure
-from dexjoco_bench.upstream import BucketEnv, MicrowaveEnv, SimEnvInternals, address
+from dexjoco_bench.upstream import BucketEnv, MicrowaveEnv, Model, SimEnvInternals, address
 
 Reader = Callable[[], NDArray[np.float64]]
 
@@ -25,17 +25,22 @@ MICROWAVE_GAMMA = 0.998
 
 SINGLE_ARM_SIDE = "right"  # upstream's single-arm tasks use only the right arm (benchmark6/environments.py:51)
 
-# Upstream's success predicate (base env :637-646): the food sensor and the eight corner sites of the bucket.
+# Upstream's `_compute_success` of the pick bucket base env: the food sensor and the eight corner sites of the bucket.
 FOOD_SENSOR = "boxed_food_0_pos"
+FOOD_BODY = "boxed_food_0"
 BUCKET_CORNER_SITES = tuple(f"bucket_ref_{i}" for i in range(8))
 BUCKET_MEASURES = (
-    ProgressMeasure("min_hand_food_distance", Aggregate.MIN),  # tool centre point to the food
-    ProgressMeasure("max_food_height", Aggregate.MAX),  # world z of the food
+    # The wrist flange (upstream's `attachment_site`, the one its TCP deltas move), not the fingertips: it stays
+    # about a hand's length from the food while the fingers close on it.
+    ProgressMeasure("min_wrist_food_distance", Aggregate.MIN),
+    # The table height varies per scene, so the food's world z is not comparable between scenes; its rise is.
+    ProgressMeasure("max_food_rise", Aggregate.MAX),  # m, food z minus its z at reset
+    ProgressMeasure("hand_food_contact", Aggregate.MAX),  # a geom of the hand touches a geom of the food
     ProgressMeasure("food_in_bucket", Aggregate.MAX),  # upstream's `inside` test of its success predicate
     ProgressMeasure("max_bucket_lift", Aggregate.MAX),  # rise of the bucket bottom since reset; success: 0.15
 )
 
-# Margin of the hot dog's inside test in upstream's success predicate (microwave env :712).
+# Margin of the hot dog's inside test in upstream's microwave `_compute_success`.
 HOT_DOG_INSIDE_MARGIN = 0.01
 START_BUTTON_GEOM = "start_button"
 MICROWAVE_BODY = "microwave_object"
@@ -63,8 +68,16 @@ class TaskReadouts(Protocol):
         """Privileged blocks that are neither joints nor free objects: what the success test compares against."""
         ...
 
+    def start_episode(self) -> None:
+        """Called after every reset, for the measures that compare with the state at reset."""
+        ...
+
     def progress(self) -> ProgressSample:
-        """One value per measure after the step, from the live data and the way upstream's success test reads it."""
+        """One value per measure after the step, from the live data and the way upstream's success test reads it.
+
+        Like upstream's success test it reads the sensors after `mj_step`, which holds the values of the step's last
+        substep start (one substep, 2 ms, behind the state); the contacts are those of that substep.
+        """
         ...
 
 
@@ -75,16 +88,25 @@ class BucketReadouts:
     articulated: ClassVar[tuple[str, ...]] = ("bucket_joint_0",)
     measures: ClassVar[tuple[ProgressMeasure, ...]] = BUCKET_MEASURES
 
-    def __init__(self, env: SimEnvInternals) -> None:
+    def __init__(self, env: SimEnvInternals, shadow: Any) -> None:
         self._env = cast(BucketEnv, env)
-        self._corner_sites = [env._model.site(name).id for name in BUCKET_CORNER_SITES]
+        self._shadow = shadow
+        model = env._model
+        self._corner_sites = [model.site(name).id for name in BUCKET_CORNER_SITES]
+        hand_body = int(model.site_bodyid[env._tcp_sites[SINGLE_ARM_SIDE]])
+        self._hand_geoms = _geoms_of_bodies_below(model, hand_body)
+        self._food_geoms = model.geom_bodyid == model.body(FOOD_BODY).id
+        self._food_z0 = 0.0
 
     def arm_dofs(self, side: str) -> NDArray[np.int_]:
         return self._env._arm_dof_ids
 
     def references(self) -> tuple[tuple[str, Reader], ...]:
-        # The success test compares the bucket's bottom height with its height at reset (base env :495, :645).
+        # The success test compares the bucket's bottom height with its height at reset (`_bucket_bottom_z0`).
         return (("bucket_bottom_z0", lambda: np.asarray(self._env._bucket_bottom_z0, dtype=np.float64)),)
+
+    def start_episode(self) -> None:
+        self._food_z0 = float(self._shadow.sensor(FOOD_SENSOR).data[2])
 
     def progress(self) -> ProgressSample:
         env = self._env
@@ -95,10 +117,28 @@ class BucketReadouts:
         in_bucket = np.all(food >= corners.min(axis=0)) and np.all(food <= corners.max(axis=0))
         return (
             float(np.linalg.norm(data.site_xpos[env._tcp_sites[SINGLE_ARM_SIDE]] - food)),
-            float(food[2]),
+            float(food[2] - self._food_z0),
+            float(self._hand_touches_food()),
             float(in_bucket),
             float(bottom_rise.min()),
         )
+
+    def _hand_touches_food(self) -> bool:
+        """Any contact with distance <= 0 between a hand geom and a food geom, as upstream's `_geom_in_contact`."""
+        data = self._env._data
+        first, second = data.contact.geom1[: data.ncon], data.contact.geom2[: data.ncon]
+        touching = data.contact.dist[: data.ncon] <= 0.0
+        hand_food = self._hand_geoms[first] & self._food_geoms[second]
+        food_hand = self._food_geoms[first] & self._hand_geoms[second]
+        return bool(np.any((hand_food | food_hand) & touching))
+
+
+def _geoms_of_bodies_below(model: Model, root_body: int) -> NDArray[np.bool_]:
+    """Which geoms belong to the root body or to a body below it in the kinematic tree."""
+    below = np.zeros(model.nbody, dtype=bool)
+    for body in range(model.nbody):  # parents come before their children in MuJoCo's body order
+        below[body] = body == root_body or bool(below[model.body_parentid[body]])
+    return below[model.geom_bodyid]
 
 
 class MicrowaveReadouts:
@@ -121,6 +161,9 @@ class MicrowaveReadouts:
         # success test reads the hot dog in the microwave's frame.
         return (("microwave_position", lambda: np.array(self._shadow.xpos[self._microwave], dtype=np.float64)),)
 
+    def start_episode(self) -> None:
+        pass
+
     def progress(self) -> ProgressSample:
         env = self._env
         return (
@@ -132,7 +175,7 @@ class MicrowaveReadouts:
 
 def task_readouts(task: str, env: SimEnvInternals, shadow: Any) -> TaskReadouts:
     if task == "pick_bucket":
-        return BucketReadouts(env)
+        return BucketReadouts(env, shadow)
     if task == "bimanual_microwave_cook":
         return MicrowaveReadouts(env, shadow)
     raise ValueError(f"No observation layout for task {task!r} yet; supported: pick_bucket, bimanual_microwave_cook.")

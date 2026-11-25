@@ -94,7 +94,9 @@ class MujocoSimulation:
 
     def reset(self, scene_seed: int) -> NDArray[np.float64]:
         self._env.reset(seed=scene_seed)
-        return self._observation()
+        observation = self._observation()  # also brings the shadow data up to date
+        self._task.start_episode()
+        return observation
 
     def step(self, action: NativeAction) -> SimStep:
         try:

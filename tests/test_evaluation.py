@@ -8,7 +8,14 @@ import torch
 
 from dexjoco_bench.eval_protocol import EvalScene, eval_scenes, load_protocol
 from dexjoco_bench.evaluation import EpisodeResult, EvaluationResult, evaluate
-from dexjoco_bench.fake_sim import FOOD_HEIGHT, FOOD_IN_BUCKET, FOOD_IN_BUCKET_STEP, SCENE_SEED_ENTRY, FakeFactory
+from dexjoco_bench.fake_sim import (
+    FAKE_RISE_PER_STEP,
+    FOOD_IN_BUCKET,
+    FOOD_IN_BUCKET_STEP,
+    FOOD_RISE,
+    SCENE_SEED_ENTRY,
+    FakeFactory,
+)
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.pool import DexJocoVecEnv
 
@@ -101,11 +108,11 @@ def test_an_episode_without_success_runs_to_the_horizon_and_has_no_time_to_succe
 def test_a_diverged_episode_is_a_failure_and_is_counted() -> None:
     result = run(num_envs=2, success_step=None, nan_step=2)
     assert result.diverged == len(SCENES) and result.successes == 0
-    assert result.episodes[0].progress[FOOD_HEIGHT] == pytest.approx(0.1)  # step 1 only
+    assert result.episodes[0].progress[FOOD_RISE] == pytest.approx(FAKE_RISE_PER_STEP)  # step 1 only
 
 
 def result_with(successes: int, episodes: int) -> EvaluationResult:
-    progress = {FOOD_HEIGHT: 1.0}
+    progress = {FOOD_RISE: 1.0}
     scene = EvalScene(0, 0)
     outcomes = [i < successes for i in range(episodes)]
     return EvaluationResult(
