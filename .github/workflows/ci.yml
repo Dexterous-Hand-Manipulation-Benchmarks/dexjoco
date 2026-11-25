@@ -19,4 +19,11 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run basedpyright
+      - name: Interpreter for the method side (numpy and torch, no mujoco)
+        run: |
+          uv venv --python 3.10 .client-venv
+          uv pip install --python .client-venv/bin/python --index-strategy unsafe-best-match \
+            --extra-index-url https://download.pytorch.org/whl/cpu numpy torch
       - run: uv run pytest -q
+        env:
+          DEXJOCO_CLIENT_PYTHON: ${{ github.workspace }}/.client-venv/bin/python
