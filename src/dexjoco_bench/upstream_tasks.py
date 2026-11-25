@@ -124,7 +124,7 @@ class MicrowaveReadouts:
     def progress(self) -> ProgressSample:
         env = self._env
         return (
-            -float(env._data.qpos[self._door_qpos]),
+            0.0 - float(env._data.qpos[self._door_qpos]),  # not -0.0 for a closed door
             float(env.hot_dog_inside_microwave(margin=HOT_DOG_INSIDE_MARGIN)),
             float(env._geom_in_contact(START_BUTTON_GEOM)),
         )
