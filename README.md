@@ -81,7 +81,7 @@ evaluation noise of one checkpoint on these scenes; not the variation between tr
 `info["log"]` carries the same progress at the end of every training episode, under the names in `env.spec.progress`
 (NaN where no episode ended). Pick bucket: `min_wrist_food_distance` (the wrist flange, not the fingertips),
 `max_food_rise` (food z minus its z at reset, since the table height varies), `hand_food_contact` (flag: a hand geom
-touches a food geom at any step), `food_in_bucket`, `max_bucket_lift`. Every measure is read after the physics step
+touches a food geom at any step), `max_food_rise_in_hand` (the rise counted only at steps with such a contact), `food_in_bucket`, `max_bucket_lift`. Every measure is read after the physics step
 like upstream's success test, so it lags the state by one substep (2 ms). Microwave: `max_door_angle` (rad), `hot_dog_inside` and `button_contact` (flags: at any step of the
 episode).
 

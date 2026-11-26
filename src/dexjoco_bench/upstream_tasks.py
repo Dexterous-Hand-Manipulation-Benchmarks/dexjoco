@@ -37,6 +37,9 @@ BUCKET_MEASURES = (
     # The table height varies per scene, so the food's world z is not comparable between scenes; its rise is.
     ProgressMeasure("max_food_rise", Aggregate.MAX),  # m, food z minus its z at reset
     ProgressMeasure("hand_food_contact", Aggregate.MAX),  # a geom of the hand touches a geom of the food
+    # The rise counted only at steps where a hand geom touches the food: a food that was knocked off the table
+    # or pushed up a ramp without being held does not count (0 where there is no contact).
+    ProgressMeasure("max_food_rise_in_hand", Aggregate.MAX),
     ProgressMeasure("food_in_bucket", Aggregate.MAX),  # upstream's `inside` test of its success predicate
     ProgressMeasure("max_bucket_lift", Aggregate.MAX),  # rise of the bucket bottom since reset; success: 0.15
 )
@@ -116,10 +119,13 @@ class BucketReadouts:
         corners = np.array(data.site_xpos[self._corner_sites], dtype=np.float64)
         bottom_rise = data.site_xpos[env._bucket_bottom_site_ids, 2] - env._bucket_bottom_z0
         in_bucket = np.all(food >= corners.min(axis=0)) and np.all(food <= corners.max(axis=0))
+        rise = float(food[2] - self._food_z0)
+        touching = self._hand_touches_food()
         return (
             float(np.linalg.norm(data.site_xpos[env._tcp_sites[SINGLE_ARM_SIDE]] - food)),
-            float(food[2] - self._food_z0),
-            float(self._hand_touches_food()),
+            rise,
+            float(touching),
+            rise if touching else 0.0,
             float(in_bucket),
             float(bottom_rise.min()),
         )

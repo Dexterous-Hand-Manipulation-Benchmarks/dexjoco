@@ -32,10 +32,11 @@ EXPECTED_MEASURES = (
     "min_wrist_food_distance",
     "max_food_rise",
     "hand_food_contact",
+    "max_food_rise_in_hand",
     "food_in_bucket",
     "max_bucket_lift",
 )
-WRIST_DISTANCE, FOOD_RISE, CONTACT, IN_BUCKET, BUCKET_LIFT = range(len(EXPECTED_MEASURES))
+WRIST_DISTANCE, FOOD_RISE, CONTACT, RISE_IN_HAND, IN_BUCKET, BUCKET_LIFT = range(len(EXPECTED_MEASURES))
 
 
 @pytest.fixture(scope="module")
@@ -62,7 +63,7 @@ def food_position(simulation: MujocoSimulation) -> NDArray[np.float64]:
     return np.array(env._data.body(FOOD_BODY).xpos, dtype=np.float64)
 
 
-def test_the_spec_names_the_five_measures_in_order(simulation: MujocoSimulation) -> None:
+def test_the_spec_names_the_six_measures_in_order(simulation: MujocoSimulation) -> None:
     assert tuple(m.name for m in simulation.spec.progress) == EXPECTED_MEASURES
 
 
@@ -80,6 +81,25 @@ def test_the_rise_is_measured_from_the_food_at_reset(simulation: MujocoSimulatio
     simulation.reset(simulation.spec.seeds.train_start + 4)
     place_food(simulation, food_position(simulation) + [0.0, 0.0, 0.1])
     assert simulation.step(hold(simulation)).progress[FOOD_RISE] == pytest.approx(0.1, abs=0.02)  # it starts falling
+
+
+def test_a_food_on_its_edge_above_the_table_rises_but_not_in_the_hand(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 4)
+    place_food(simulation, food_position(simulation) + [0.0, 0.0, 0.1])
+    progress = simulation.step(hold(simulation)).progress
+    assert progress[FOOD_RISE] > REST_RISE_BOUND
+    assert progress[CONTACT] == 0.0 and progress[RISE_IN_HAND] == 0.0
+
+
+def test_a_food_in_contact_with_a_hand_geom_counts_its_rise_in_the_hand(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 5)
+    env: Any = simulation._env
+    readouts: Any = simulation._task
+    hand_geoms = np.flatnonzero(readouts._hand_geoms & (env._model.geom_contype > 0))
+    place_food(simulation, np.array(env._data.geom_xpos[hand_geoms[0]]))
+    progress = simulation.step(hold(simulation)).progress
+    assert progress[CONTACT] == 1.0
+    assert progress[RISE_IN_HAND] == progress[FOOD_RISE]
 
 
 def test_a_food_inside_a_hand_geom_is_in_contact_and_a_distant_one_is_not(simulation: MujocoSimulation) -> None:
