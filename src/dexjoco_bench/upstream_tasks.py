@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 from dexjoco_bench.progress import ProgressSample
 from dexjoco_bench.simulation import MICROWAVE_COOK, PICK_BUCKET
 from dexjoco_bench.spec import Aggregate, ProgressMeasure
-from dexjoco_bench.upstream import BucketEnv, MicrowaveEnv, Model, SimEnvInternals, address
+from dexjoco_bench.upstream import BucketEnv, Data, MicrowaveEnv, Model, SimEnvInternals, address
 
 Reader = Callable[[], NDArray[np.float64]]
 
@@ -97,8 +97,7 @@ class BucketReadouts:
         self._shadow = shadow
         model = env._model
         self._corner_sites = [model.site(name).id for name in BUCKET_CORNER_SITES]
-        hand_body = int(model.site_bodyid[env._tcp_sites[SINGLE_ARM_SIDE]])
-        self._hand_geoms = _geoms_of_bodies_below(model, hand_body)
+        self._hand_geoms = _geoms_of_hands(model, env, (SINGLE_ARM_SIDE,))
         self._food_geoms = model.geom_bodyid == model.body(FOOD_BODY).id
         self._food_z0 = 0.0
 
@@ -120,7 +119,7 @@ class BucketReadouts:
         bottom_rise = data.site_xpos[env._bucket_bottom_site_ids, 2] - env._bucket_bottom_z0
         in_bucket = np.all(food >= corners.min(axis=0)) and np.all(food <= corners.max(axis=0))
         rise = float(food[2] - self._food_z0)
-        touching = self._hand_touches_food()
+        touching = _in_contact(data, self._hand_geoms, self._food_geoms)
         return (
             float(np.linalg.norm(data.site_xpos[env._tcp_sites[SINGLE_ARM_SIDE]] - food)),
             rise,
@@ -130,14 +129,22 @@ class BucketReadouts:
             float(bottom_rise.min()),
         )
 
-    def _hand_touches_food(self) -> bool:
-        """Any contact with distance <= 0 between a hand geom and a food geom, as upstream's `_geom_in_contact`."""
-        data = self._env._data
-        first, second = data.contact.geom1[: data.ncon], data.contact.geom2[: data.ncon]
-        touching = data.contact.dist[: data.ncon] <= 0.0
-        hand_food = self._hand_geoms[first] & self._food_geoms[second]
-        food_hand = self._food_geoms[first] & self._hand_geoms[second]
-        return bool(np.any((hand_food | food_hand) & touching))
+
+def _geoms_of_hands(model: Model, env: SimEnvInternals, sides: tuple[str, ...]) -> NDArray[np.bool_]:
+    """The hand's geoms: everything below the body that carries the TCP site (`attachment_site`), which is a child of
+    the arm's last link, so the Panda arm is not part of it."""
+    bodies = (int(model.site_bodyid[env._tcp_sites[side]]) for side in sides)
+    return np.any([_geoms_of_bodies_below(model, body) for body in bodies], axis=0)
+
+
+def _in_contact(data: Data, first_group: NDArray[np.bool_], second_group: NDArray[np.bool_]) -> bool:
+    """Any contact with distance <= 0 between a geom of one group and a geom of the other, as upstream's
+    `_geom_in_contact`."""
+    first, second = data.contact.geom1[: data.ncon], data.contact.geom2[: data.ncon]
+    touching = data.contact.dist[: data.ncon] <= 0.0
+    forward = first_group[first] & second_group[second]
+    backward = second_group[first] & first_group[second]
+    return bool(np.any((forward | backward) & touching))
 
 
 def _geoms_of_bodies_below(model: Model, root_body: int) -> NDArray[np.bool_]:

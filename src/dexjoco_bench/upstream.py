@@ -30,6 +30,7 @@ class JointView(Protocol):
 
 class SiteView(Protocol):
     id: int
+    pos: NDArray[np.float64]  # in the frame of the site's body
 
 
 class BodyView(Protocol):
@@ -105,6 +106,8 @@ class MicrowaveEnv(SimEnvInternals, Protocol):
     _panda_left_dof_ids: NDArray[np.int_]
 
     def hot_dog_inside_microwave(self, margin: float = 0.0) -> bool: ...
+
+    def world_to_body(self, body_name: str, p_world: NDArray[np.float64]) -> NDArray[np.float64]: ...
 
     def _geom_in_contact(self, target_geom_name: str, dist_threshold: float = 0.0) -> bool: ...
 
