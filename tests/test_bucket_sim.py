@@ -91,6 +91,15 @@ def test_a_food_on_its_edge_above_the_table_rises_but_not_in_the_hand(simulation
     assert progress[CONTACT] == 0.0 and progress[RISE_IN_HAND] == 0.0
 
 
+def test_the_hand_geoms_are_the_inspire_hand_without_the_panda_arm(simulation: MujocoSimulation) -> None:
+    env: Any = simulation._env
+    model = env._model
+    readouts: Any = simulation._task
+    bodies = {model.body(int(body)).name for body in model.geom_bodyid[readouts._hand_geoms]}
+    assert bodies and all(name.startswith("benchhand_right_") for name in bodies)
+    assert not readouts._hand_geoms[model.geom_bodyid == model.body("link7").id].any()
+
+
 def test_a_food_in_contact_with_a_hand_geom_counts_its_rise_in_the_hand(simulation: MujocoSimulation) -> None:
     simulation.reset(simulation.spec.seeds.train_start + 5)
     env: Any = simulation._env
