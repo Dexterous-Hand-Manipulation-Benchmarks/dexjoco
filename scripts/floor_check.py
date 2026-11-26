@@ -2,7 +2,8 @@
 
 `uv run python scripts/floor_check.py --task bimanual_microwave_cook --scenes 5` plays the first test scenes of
 upstream's protocol with two policies and prints one row per scene with the progress measures: the constant policy
-that holds the home posture, and a uniform-random policy seeded with upstream's policy seed of the first scene.
+that holds the home posture, and a uniform-random policy with one random stream per scene (seeded with upstream's
+policy seed of the scene).
 """
 
 import argparse
@@ -51,9 +52,7 @@ def main() -> None:
     try:
         policies: dict[str, Policy] = {
             "constant home posture": constant_policy(home_action(env.spec.action)),
-            f"uniform random, seed {scenes[0].policy_seed}, {args.workers} workers": uniform_random_policy(
-                env.action_dim, scenes[0].policy_seed
-            ),
+            "uniform random, one stream per scene": uniform_random_policy(env.action_dim),
         }
         for name, policy in policies.items():
             print(f"== {name}")

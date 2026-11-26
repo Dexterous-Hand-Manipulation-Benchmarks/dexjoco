@@ -90,8 +90,8 @@ episode), `min_hand_hotdog_distance` (the nearer wrist flange of the two sides t
 touches the door or its handle). The door is closed at reset in all 150 test scenes.
 
 `uv run python scripts/floor_check.py --task bimanual_microwave_cook --scenes 5` plays two policies that do not solve
-the task, the constant one that holds the home posture and a uniform-random one (seeded with upstream's policy seed of
-the first scene; reproducible with the same number of workers), and prints their rows next to each other. Neither may
+the task, the constant one that holds the home posture and a uniform-random one (one random stream per scene, seeded with
+upstream's policy seed of that scene, so the result does not depend on the number of workers), and prints their rows next to each other. Neither may
 succeed. The floor shows that nothing succeeds by accident; it does not show that a success is real (the success path
 is tested by teleporting the food into a lifted bucket).
 
@@ -104,7 +104,7 @@ evaluator (`upstream/dexjoco-x/evaluation/evaluate.py`), so a number from it is 
 - Observation: upstream's policy sees the 80-dimensional proprioceptive state and camera images; here it sees the
   blocks of `env.spec.observation`, which include the object state (privileged) unless an adapter drops them.
 - Policy seeds: upstream's policy seed drives the noise of a flow policy; a deterministic policy does not use it, so it
-  is only recorded.
+  is only recorded; the uniform-random floor seeds one stream per scene with it.
 - Divergence: upstream aborts with an error when the final state is not finite, and does not notice that MuJoCo has
   silently reset a bad state; here such an episode ends as a NaN end, counts as a failure and is reported in
   `diverged`.

@@ -20,27 +20,36 @@ from dexjoco_bench.spec import TaskSpec
 # z of the two-sided 95 % normal interval
 Z_95 = 1.959964
 
-# A deterministic policy on a batch: observations (n, obs_dim) to actions (n, action_dim) in [-1, 1]. Each row must
-# be answered on its own (no state between calls), because the rows of a call are whichever episodes are running. A
-# policy that normalises observations uses statistics frozen for the evaluation, not the running ones of training.
-Policy = Callable[[torch.Tensor], torch.Tensor]
+# A policy on a batch: observations (n, obs_dim) and the scene each row plays to actions (n, action_dim) in [-1, 1].
+# The rows of a call are whichever episodes are running, so a row must be answered from its own observation and
+# scene only (a stochastic policy keeps one random stream per scene). A policy that normalises observations uses
+# statistics frozen for the evaluation, not the running ones of training. A deterministic policy ignores the scenes.
+Policy = Callable[[torch.Tensor, Sequence[EvalScene]], torch.Tensor]
 
 
 def constant_policy(action: NDArray[np.float32]) -> Policy:
     """The same action in every state, e.g. `home_action(spec.action)` for the floor policy."""
     constant = torch.as_tensor(action)
-    return lambda observations: constant.expand(len(observations), -1)
+    return lambda observations, scenes: constant.expand(len(observations), -1)
 
 
-def uniform_random_policy(action_dim: int, seed: int) -> Policy:
-    """Every action dimension uniform in [-1, 1], from a generator seeded once with `seed`.
+def uniform_random_policy(action_dim: int) -> Policy:
+    """Every action dimension uniform in [-1, 1], from one generator per scene seeded with upstream's policy seed.
 
     The second floor next to the constant home policy: it moves the arm and the hand, so spurious successes of a
-    moving policy show up. It breaks the rule of `Policy` that a row is answered on its own, so its result is
-    reproducible only with the same number of envs.
+    moving policy show up. Each scene has its own stream, so the result does not depend on the number of envs.
+    Scenes must be distinct, and a policy is made fresh for each evaluation (the streams keep running).
     """
-    generator = torch.Generator().manual_seed(seed)
-    return lambda observations: 2.0 * torch.rand(len(observations), action_dim, generator=generator) - 1.0
+    generators: dict[int, torch.Generator] = {}
+
+    def policy(observations: torch.Tensor, scenes: Sequence[EvalScene]) -> torch.Tensor:
+        for scene in scenes:
+            if scene.scene_seed not in generators:
+                generators[scene.scene_seed] = torch.Generator().manual_seed(scene.policy_seed)
+        rows = [2.0 * torch.rand(action_dim, generator=generators[scene.scene_seed]) - 1.0 for scene in scenes]
+        return torch.stack(rows)
+
+    return policy
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +131,7 @@ def evaluate(env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene]) ->
         active = list(running)
         actions = torch.zeros(env.num_envs, env.action_dim, device=env.device)
         with torch.no_grad():
-            actions[active] = policy(observations[active])
+            actions[active] = policy(observations[active], [scenes[running[worker_id]] for worker_id in active])
         observations, reward, _, _, info = env.step(actions)
         causes: EndCauses = info["end_cause"]
         log: dict[str, torch.Tensor] = info["log"]

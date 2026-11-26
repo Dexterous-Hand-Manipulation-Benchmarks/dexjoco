@@ -1,7 +1,7 @@
 """The evaluation loop on the fake simulation: scenes, aggregation, independence from the number of envs."""
 
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 
 import pytest
 import torch
@@ -20,7 +20,7 @@ from dexjoco_bench.messages import EndCause
 from dexjoco_bench.pool import DexJocoVecEnv
 from dexjoco_bench.simulation import PICK_BUCKET
 
-from .helpers import FAKE_HORIZON, fake_spec
+from .helpers import FAKE_HORIZON, fake_spec, listed
 
 SPEC = fake_spec()
 SCENES = eval_scenes(PICK_BUCKET)[:5]
@@ -28,7 +28,7 @@ SUCCESS_STEP = FOOD_IN_BUCKET_STEP  # so that a successful episode also has the 
 SPREAD = 2  # staggered runs succeed at SUCCESS_STEP + scene seed % (SPREAD + 1)
 
 
-def zero_policy(observations: torch.Tensor) -> torch.Tensor:
+def zero_policy(observations: torch.Tensor, scenes: Sequence[EvalScene]) -> torch.Tensor:
     return torch.zeros(len(observations), SPEC.action.dim)
 
 
@@ -58,9 +58,9 @@ def test_every_scene_is_played_once_in_order_and_the_seeds_are_upstreams(two_env
 def test_the_policy_sees_each_scene_it_is_asked_to_play() -> None:
     seen: set[int] = set()
 
-    def recording_policy(observations: torch.Tensor) -> torch.Tensor:
+    def recording_policy(observations: torch.Tensor, scenes: Sequence[EvalScene]) -> torch.Tensor:
         seen.update(int(seed) for seed in observations[:, SCENE_SEED_ENTRY])
-        return zero_policy(observations)
+        return zero_policy(observations, scenes)
 
     env = DexJocoVecEnv(FakeFactory(SPEC, SUCCESS_STEP), sys.executable, 2, run_seed=1)
     try:
@@ -112,25 +112,49 @@ def test_a_diverged_episode_is_a_failure_and_is_counted() -> None:
     assert result.episodes[0].progress[FOOD_RISE] == pytest.approx(FAKE_RISE_PER_STEP)  # step 1 only
 
 
-def test_the_uniform_random_policy_is_in_range_varies_and_follows_its_seed() -> None:
-    first, again, other = (uniform_random_policy(SPEC.action.dim, seed) for seed in (3, 3, 4))
-    observations = torch.zeros(6, 2)
-    actions = first(observations)
-    assert actions.shape == (6, SPEC.action.dim) and bool((actions.abs() <= 1.0).all())
-    assert len({float(a) for a in actions[:, 0]}) == 6
-    assert torch.equal(actions, again(observations)) and not torch.equal(actions, other(observations))
+def test_the_uniform_random_policy_is_in_range_varies_and_follows_the_policy_seed_of_each_scene() -> None:
+    scenes = [EvalScene(10, 3), EvalScene(11, 3), EvalScene(12, 4)]
+    observations = torch.zeros(len(scenes), 2)
+    actions = uniform_random_policy(SPEC.action.dim)(observations, scenes)
+    again = uniform_random_policy(SPEC.action.dim)(observations, scenes)
+    assert actions.shape == (3, SPEC.action.dim) and bool((actions.abs() <= 1.0).all())
+    assert torch.equal(actions, again)
+    assert torch.equal(actions[0], actions[1])  # same policy seed, first call: same draw
+    assert not torch.equal(actions[0], actions[2])
 
 
-def test_a_random_policy_run_with_the_fake_is_complete_and_repeatable() -> None:
-    def random_run() -> EvaluationResult:
-        env = DexJocoVecEnv(FakeFactory(SPEC, SUCCESS_STEP), sys.executable, 2, run_seed=1)
+def test_the_uniform_random_policy_continues_the_stream_of_a_scene_whichever_rows_ask() -> None:
+    scene, other = EvalScene(10, 3), EvalScene(11, 4)
+    observations = torch.zeros(1, 2)
+    alone = uniform_random_policy(SPEC.action.dim)
+    first, second = alone(observations, [scene]), alone(observations, [scene])
+    mixed = uniform_random_policy(SPEC.action.dim)
+    both = mixed(torch.zeros(2, 2), [other, scene])
+    assert torch.equal(both[1], first[0])
+    assert torch.equal(mixed(observations, [scene])[0], second[0]) and not torch.equal(first, second)
+
+
+def test_a_random_policy_plays_the_same_actions_in_every_scene_whatever_the_number_of_envs() -> None:
+    def actions_by_scene(num_envs: int) -> dict[int, list[list[float]]]:
+        recorded: dict[int, list[list[float]]] = {}
+        random = uniform_random_policy(SPEC.action.dim)
+
+        def recording_policy(observations: torch.Tensor, scenes: Sequence[EvalScene]) -> torch.Tensor:
+            actions = random(observations, scenes)
+            for scene, action in zip(scenes, actions, strict=True):
+                recorded.setdefault(scene.scene_seed, []).append(listed(action))
+            return actions
+
+        env = DexJocoVecEnv(FakeFactory(SPEC, SUCCESS_STEP), sys.executable, num_envs, run_seed=1)
         try:
-            return evaluate(env, uniform_random_policy(SPEC.action.dim, seed=17), SCENES)
+            evaluate(env, recording_policy, SCENES)
         finally:
             env.close()
+        return recorded
 
-    result = random_run()
-    assert len(result.episodes) == len(SCENES) and result == random_run()
+    one, three = actions_by_scene(1), actions_by_scene(3)
+    assert set(one) == {scene.scene_seed for scene in SCENES}
+    assert one == three
 
 
 def result_with(successes: int, episodes: int) -> EvaluationResult:
