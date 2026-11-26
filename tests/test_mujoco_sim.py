@@ -152,16 +152,17 @@ def test_two_workers_for_50_steps_reproduce_with_the_same_run_seed() -> None:
 BUCKET_ROOT = "bucket_root"
 RAISED = 0.2  # metres; upstream's success needs the bucket's bottom 0.15 m above its start
 LIFT_TOLERANCE = 1e-3
+MAX_PLAUSIBLE_RISE = 0.005  # metres; a food that nobody touches stays on the table
 RESTING_LIFT_BOUND = 0.01  # metres; nobody touches the bucket in 5 steps
 MAX_PLAUSIBLE_DISTANCE = 2.0  # metres; the whole workspace is well inside
 
 
 def test_progress_after_a_few_steps_is_finite_and_plausible(simulation: MujocoSimulation) -> None:
     simulation.reset(simulation.spec.seeds.train_start + 6)
-    distance, height, in_bucket, lift = [simulation.step(zero_action(simulation)) for _ in range(5)][-1].progress
-    assert all(np.isfinite([distance, height, lift]))
+    distance, rise, _, in_bucket, lift = [simulation.step(zero_action(simulation)) for _ in range(5)][-1].progress
+    assert all(np.isfinite([distance, rise, lift]))
     assert 0.0 < distance < MAX_PLAUSIBLE_DISTANCE
-    assert 0.0 < height < MAX_PLAUSIBLE_DISTANCE
+    assert abs(rise) < MAX_PLAUSIBLE_RISE
     assert not in_bucket and abs(lift) < RESTING_LIFT_BOUND
 
 
@@ -178,6 +179,6 @@ def test_progress_agrees_with_upstreams_success_predicate_for_a_raised_bucket_wi
     corners = data.site_xpos[[model.site(name).id for name in BUCKET_CORNER_SITES]]
     data.qpos[address(food.qposadr) : address(food.qposadr) + 3] = corners.mean(axis=0)
     mujoco.mj_forward(model, data)
-    _, _, in_bucket, lift = simulation._task.progress()  # pyright: ignore[reportPrivateUsage]
+    _, _, _, in_bucket, lift = simulation._task.progress()  # pyright: ignore[reportPrivateUsage]
     assert env._compute_success()
     assert in_bucket == 1.0 and lift == pytest.approx(RAISED, abs=LIFT_TOLERANCE)
