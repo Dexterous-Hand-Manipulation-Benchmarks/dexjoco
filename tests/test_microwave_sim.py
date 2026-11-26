@@ -15,9 +15,11 @@ from dexjoco_bench.evaluation import constant_policy, evaluate
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.mujoco_sim import MujocoSimulation
 from dexjoco_bench.pool import DexJocoVecEnv
+from dexjoco_bench.reward import SuccessReward
 from dexjoco_bench.simulation import INSPIRE, MICROWAVE_COOK, NativeAction, UpstreamFactory
 from dexjoco_bench.upstream import address
 from dexjoco_bench.upstream_tasks import MICROWAVE_GAMMA
+from dexjoco_bench.worker import Worker
 
 from .state_comparison import assert_state_block_equals_upstream_runtime
 
@@ -35,6 +37,8 @@ POOL_STEPS = 5
 ACTION_SCALE = 0.3
 # Upstream's interior box of the microwave: sites int_p0, int_px, int_py, int_pz span it in the microwave's frame.
 INTERIOR_SITES = ("int_p0", "int_px", "int_py", "int_pz")
+BUTTON_APPROACH = -0.03  # m from the button, along the microwave's y axis (towards the user): the hand just touches it
+IK_STEPS, IK_GAIN, IK_TOLERANCE = 300, 0.5, 1e-3  # the iteration that moves the wrist flange onto the target
 
 
 @pytest.fixture(scope="module")
@@ -168,3 +172,58 @@ def test_the_constant_home_policy_runs_to_the_horizon_without_success_on_two_tes
     assert all(
         e.progress == {"max_door_angle": 0.0, "hot_dog_inside": 0.0, "button_contact": 0.0} for e in result.episodes
     )
+
+
+def reach(simulation: MujocoSimulation, side: str, target: NDArray[np.float64]) -> None:
+    """Move the side's arm so that its wrist flange (the TCP site) is at `target`, by a Jacobian iteration."""
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    model, data = env._model, env._data
+    site = env._tcp_sites[side]
+    dofs = env._panda_right_dof_ids if side == "right" else env._panda_left_dof_ids
+    for _ in range(IK_STEPS):
+        error = target - data.site_xpos[site]
+        if np.linalg.norm(error) < IK_TOLERANCE:
+            break
+        jacobian = np.zeros((3, model.nv))
+        mujoco.mj_jacSite(model, data, jacobian, None, site)
+        data.qpos[dofs] += IK_GAIN * np.linalg.pinv(jacobian[:, dofs]) @ error
+        mujoco.mj_forward(model, data)
+
+
+def put_hot_dog_in_the_cavity_and_a_hand_on_the_start_button(simulation: MujocoSimulation) -> None:
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    model, data = env._model, env._data
+    microwave = data.body("microwave_object")
+    rotation = microwave.xmat.reshape(3, 3).copy()
+    button = data.geom("start_button").xpos + rotation @ [0.0, BUTTON_APPROACH, 0.0]
+    reach(simulation, "right", button)
+    corners = np.array([model.site(name).pos for name in INTERIOR_SITES])
+    centre = microwave.xpos + rotation @ ((corners.min(axis=0) + corners.max(axis=0)) / 2)
+    quaternion = np.zeros(4)
+    mujoco.mju_mat2Quat(quaternion, rotation.ravel())  # the hot dog lies along the microwave's x axis
+    hot_dog = model.joint("hot_dog_free")
+    qpos = address(hot_dog.qposadr)
+    data.qpos[qpos : qpos + 3] = centre
+    data.qpos[qpos + 3 : qpos + 7] = quaternion
+    data.qvel[:] = 0.0
+    mujoco.mj_forward(model, data)
+
+
+def test_a_hot_dog_inside_a_closed_microwave_with_a_hand_on_the_start_button_is_a_success_through_the_worker() -> None:
+    simulation = MujocoSimulation(TASK, HAND)
+    worker = Worker(simulation, SuccessReward(), worker_id=0, run_seed=0)
+    worker.reset()
+    put_hot_dog_in_the_cavity_and_a_hand_on_the_start_button(simulation)
+    reply = worker.step(home_action(simulation.spec.action))
+    assert reply.cause == EndCause.SUCCESS and reply.reward == 1.0
+
+
+def test_the_same_state_with_the_door_open_is_not_a_success() -> None:
+    simulation = MujocoSimulation(TASK, HAND)
+    worker = Worker(simulation, SuccessReward(), worker_id=0, run_seed=0)
+    worker.reset()
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    env._data.qpos[address(env._model.joint("microjoint").qposadr)] = -DOOR_ANGLE  # pyright: ignore[reportPrivateUsage]
+    put_hot_dog_in_the_cavity_and_a_hand_on_the_start_button(simulation)
+    reply = worker.step(home_action(simulation.spec.action))
+    assert reply.cause == EndCause.NONE and reply.reward == 0.0
