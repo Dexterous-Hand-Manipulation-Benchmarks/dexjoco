@@ -18,7 +18,7 @@ from dexjoco_bench.pool import DexJocoVecEnv
 from dexjoco_bench.reward import SuccessReward
 from dexjoco_bench.simulation import INSPIRE, MICROWAVE_COOK, NativeAction, UpstreamFactory
 from dexjoco_bench.upstream import address
-from dexjoco_bench.upstream_tasks import MICROWAVE_GAMMA
+from dexjoco_bench.upstream_tasks import INTERIOR_SITES, MICROWAVE_GAMMA
 from dexjoco_bench.worker import Worker
 
 from .state_comparison import assert_state_block_equals_upstream_runtime
@@ -31,12 +31,25 @@ TASK, HAND = MICROWAVE_COOK, INSPIRE
 SIDES = ("right", "left")
 ARM_JOINTS = 7
 HAND_ACTUATORS = 6
+EXPECTED_MEASURES = [
+    "max_door_angle",
+    "hot_dog_inside",
+    "button_contact",
+    "min_hand_hotdog_distance",
+    "hand_hotdog_contact",
+    "max_hotdog_rise_in_hand",
+    "min_hotdog_cavity_distance",
+    "hand_door_contact",
+]
+DOOR_ANGLE_AT, INSIDE, BUTTON, HAND_DISTANCE, HAND_HOTDOG_CONTACT, RISE_IN_HAND, CAVITY_DISTANCE, DOOR_CONTACT = range(
+    len(EXPECTED_MEASURES)
+)
+NEAR = 0.05  # m, a hot dog this far from a wrist
+SENSOR_OFFSET = 2e-3  # m; the hot dog's position sensor is a site about 1 mm off its body's origin
 HORIZON = 1100
 DOOR_ANGLE = 0.5  # rad, opens towards negative qpos
 POOL_STEPS = 5
 ACTION_SCALE = 0.3
-# Upstream's interior box of the microwave: sites int_p0, int_px, int_py, int_pz span it in the microwave's frame.
-INTERIOR_SITES = ("int_p0", "int_px", "int_py", "int_pz")
 BUTTON_APPROACH = -0.03  # m from the button, along the microwave's y axis (towards the user): the hand just touches it
 IK_STEPS, IK_GAIN, IK_TOLERANCE = 300, 0.5, 1e-3  # the iteration that moves the wrist flange onto the target
 
@@ -56,7 +69,7 @@ def test_the_spec_has_both_sides_with_the_bimanual_bounds_and_the_task_discount(
     assert spec.action.dim == len(SIDES) * (6 + HAND_ACTUATORS)
     assert (spec.action.max_translation, spec.action.max_rotation) == (0.08, 0.30)  # environments.py:109-110
     assert (spec.horizon, spec.gamma) == (HORIZON, MICROWAVE_GAMMA)
-    assert [m.name for m in spec.progress] == ["max_door_angle", "hot_dog_inside", "button_contact"]
+    assert [m.name for m in spec.progress] == EXPECTED_MEASURES
 
 
 def test_the_state_block_holds_both_sides_and_equals_upstream_runtime_state(simulation: MujocoSimulation) -> None:
@@ -100,7 +113,9 @@ def progress_after_forward(simulation: MujocoSimulation) -> tuple[float, ...]:
 
 def test_progress_at_rest_is_a_closed_door_and_nothing_inside_or_pressed(simulation: MujocoSimulation) -> None:
     simulation.reset(simulation.spec.seeds.train_start + 4)
-    assert simulation.step(zero_action(simulation)).progress == (0.0, 0.0, 0.0)
+    progress = simulation.step(zero_action(simulation)).progress
+    assert progress[DOOR_ANGLE_AT] == 0.0 and progress[INSIDE] == 0.0 and progress[BUTTON] == 0.0
+    assert progress[HAND_HOTDOG_CONTACT] == 0.0 and progress[RISE_IN_HAND] == 0.0 and progress[DOOR_CONTACT] == 0.0
 
 
 def test_progress_reports_the_door_angle(simulation: MujocoSimulation) -> None:
@@ -169,9 +184,8 @@ def test_the_constant_home_policy_runs_to_the_horizon_without_success_on_two_tes
         env.close()
     assert tuple(e.scene for e in result.episodes) == scenes
     assert all(e.steps == horizon and e.end_cause == EndCause.HORIZON and not e.success for e in result.episodes)
-    assert all(
-        e.progress == {"max_door_angle": 0.0, "hot_dog_inside": 0.0, "button_contact": 0.0} for e in result.episodes
-    )
+    flags = ("max_door_angle", "hot_dog_inside", "button_contact", "hand_hotdog_contact", "hand_door_contact")
+    assert all(e.progress[name] == 0.0 for e in result.episodes for name in flags)
 
 
 def reach(simulation: MujocoSimulation, side: str, target: NDArray[np.float64]) -> None:
@@ -227,3 +241,72 @@ def test_the_same_state_with_the_door_open_is_not_a_success() -> None:
     put_hot_dog_in_the_cavity_and_a_hand_on_the_start_button(simulation)
     reply = worker.step(home_action(simulation.spec.action))
     assert reply.cause == EndCause.NONE and reply.reward == 0.0
+
+
+def place_hot_dog(simulation: MujocoSimulation, position: NDArray[np.float64]) -> None:
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    joint = env._model.joint("hot_dog_free")
+    qpos = address(joint.qposadr)
+    env._data.qpos[qpos : qpos + 3] = position
+    env._data.qvel[address(joint.dofadr) : address(joint.dofadr) + 6] = 0.0
+    mujoco.mj_forward(env._model, env._data)
+
+
+def wrist(simulation: MujocoSimulation, side: str) -> NDArray[np.float64]:
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    return np.array(env._data.site_xpos[env._tcp_sites[side]])
+
+
+def test_the_hand_distance_is_to_the_nearer_wrist_of_the_two_sides(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 8)
+    assert np.linalg.norm(wrist(simulation, "right") - wrist(simulation, "left")) > 2 * NEAR
+    for side in SIDES:
+        place_hot_dog(simulation, wrist(simulation, side) + [0.0, 0.0, NEAR])
+        assert progress_after_forward(simulation)[HAND_DISTANCE] == pytest.approx(NEAR, abs=SENSOR_OFFSET)
+
+
+def test_a_hot_dog_inside_a_hand_geom_is_in_contact_with_the_hand_and_counts_its_rise_there(
+    simulation: MujocoSimulation,
+) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 9)
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    readouts: Any = simulation._task  # pyright: ignore[reportPrivateUsage]
+    start_z = float(env._data.sensor("hot_dog_pos").data[2])
+    geoms = np.flatnonzero(readouts._hand_geoms & (env._model.geom_contype > 0))  # pyright: ignore[reportPrivateUsage]
+    place_hot_dog(simulation, np.array(env._data.geom_xpos[geoms[len(geoms) // 2]]))
+    progress = progress_after_forward(simulation)
+    assert progress[HAND_HOTDOG_CONTACT] == 1.0
+    assert progress[RISE_IN_HAND] == pytest.approx(float(env._data.sensor("hot_dog_pos").data[2]) - start_z)
+    assert progress[RISE_IN_HAND] > 0.0  # the hand is above the table
+
+
+def test_a_raised_hot_dog_far_from_both_hands_has_contact_and_rise_in_hand_zero(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 9)
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    place_hot_dog(simulation, np.array(env._data.sensor("hot_dog_pos").data) + [0.0, 0.0, 0.3])
+    progress = progress_after_forward(simulation)
+    assert progress[HAND_HOTDOG_CONTACT] == 0.0 and progress[RISE_IN_HAND] == 0.0
+
+
+def test_the_cavity_distance_is_from_the_hot_dog_to_the_centre_of_the_interior_box(
+    simulation: MujocoSimulation,
+) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 10)
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    model, data = env._model, env._data
+    corners = np.array([model.site(name).pos for name in INTERIOR_SITES])
+    microwave = data.body("microwave_object")
+    rotation = microwave.xmat.reshape(3, 3)
+    centre = microwave.xpos + rotation @ ((corners.min(axis=0) + corners.max(axis=0)) / 2)
+    place_hot_dog(simulation, centre)
+    assert progress_after_forward(simulation)[CAVITY_DISTANCE] == pytest.approx(0.0, abs=SENSOR_OFFSET)
+    place_hot_dog(simulation, centre + rotation @ [NEAR, 0.0, 0.0])
+    assert progress_after_forward(simulation)[CAVITY_DISTANCE] == pytest.approx(NEAR, abs=SENSOR_OFFSET)
+
+
+def test_a_hand_on_the_door_handle_is_a_door_contact_and_a_hand_in_the_air_is_not(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 11)
+    assert progress_after_forward(simulation)[DOOR_CONTACT] == 0.0
+    env: Any = simulation._env  # pyright: ignore[reportPrivateUsage]
+    reach(simulation, "right", np.array(env._data.geom("door_handle").xpos))
+    assert progress_after_forward(simulation)[DOOR_CONTACT] == 1.0

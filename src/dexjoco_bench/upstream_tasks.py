@@ -48,10 +48,23 @@ BUCKET_MEASURES = (
 HOT_DOG_INSIDE_MARGIN = 0.01
 START_BUTTON_GEOM = "start_button"
 MICROWAVE_BODY = "microwave_object"
+HOT_DOG_BODY = "hot_dog"
+HOT_DOG_SENSOR = "hot_dog_pos"
+DOOR_BODY = "door"  # with its handle
+# The interior box of the microwave in its own frame, as in upstream's `hot_dog_inside_microwave`.
+INTERIOR_SITES = ("int_p0", "int_px", "int_py", "int_pz")
 MICROWAVE_MEASURES = (
     ProgressMeasure("max_door_angle", Aggregate.MAX),  # rad, the door's joint runs from 0 (closed) to -1.6 (open)
     ProgressMeasure("hot_dog_inside", Aggregate.MAX),  # upstream's `inside` test of its success predicate
     ProgressMeasure("button_contact", Aggregate.MAX),  # something touches the start button
+    # The wrist flange (as for the bucket) of the nearer side to the hot dog's position sensor.
+    ProgressMeasure("min_hand_hotdog_distance", Aggregate.MIN),
+    ProgressMeasure("hand_hotdog_contact", Aggregate.MAX),  # a geom of either hand touches a geom of the hot dog
+    # Rise of the hot dog since reset, counted only at steps where a hand touches it (0 elsewhere).
+    ProgressMeasure("max_hotdog_rise_in_hand", Aggregate.MAX),
+    # Distance of the hot dog's position to the centre of the interior box (not zero inside it).
+    ProgressMeasure("min_hotdog_cavity_distance", Aggregate.MIN),
+    ProgressMeasure("hand_door_contact", Aggregate.MAX),  # a geom of either hand touches the door or its handle
 )
 
 
@@ -164,8 +177,15 @@ class MicrowaveReadouts:
     def __init__(self, env: SimEnvInternals, shadow: Any) -> None:
         self._env = cast(MicrowaveEnv, env)
         self._shadow = shadow
-        self._door_qpos = address(env._model.joint("microjoint").qposadr)
-        self._microwave = env._model.body(MICROWAVE_BODY).id
+        model = env._model
+        self._door_qpos = address(model.joint("microjoint").qposadr)
+        self._microwave = model.body(MICROWAVE_BODY).id
+        self._hand_geoms = _geoms_of_hands(model, env, tuple(env._tcp_sites))
+        self._hot_dog_geoms = model.geom_bodyid == model.body(HOT_DOG_BODY).id
+        self._door_geoms = model.geom_bodyid == model.body(DOOR_BODY).id
+        corners = np.array([model.site(name).pos for name in INTERIOR_SITES])
+        self._cavity_centre = (corners.min(axis=0) + corners.max(axis=0)) / 2
+        self._hot_dog_z0 = 0.0
 
     def arm_dofs(self, side: str) -> NDArray[np.int_]:
         return {"right": self._env._panda_right_dof_ids, "left": self._env._panda_left_dof_ids}[side]
@@ -176,14 +196,25 @@ class MicrowaveReadouts:
         return (("microwave_position", lambda: np.array(self._shadow.xpos[self._microwave], dtype=np.float64)),)
 
     def start_episode(self) -> None:
-        pass
+        self._hot_dog_z0 = float(self._shadow.sensor(HOT_DOG_SENSOR).data[2])
 
     def progress(self) -> ProgressSample:
         env = self._env
+        data = env._data
+        hot_dog = np.array(data.sensor(HOT_DOG_SENSOR).data, dtype=np.float64)
+        wrists = np.array([data.site_xpos[site] for site in env._tcp_sites.values()])
+        hand_touches_hot_dog = _in_contact(data, self._hand_geoms, self._hot_dog_geoms)
+        rise = float(hot_dog[2] - self._hot_dog_z0)
+        in_microwave_frame = env.world_to_body(MICROWAVE_BODY, hot_dog)
         return (
-            0.0 - float(env._data.qpos[self._door_qpos]),  # not -0.0 for a closed door
+            0.0 - float(data.qpos[self._door_qpos]),  # not -0.0 for a closed door
             float(env.hot_dog_inside_microwave(margin=HOT_DOG_INSIDE_MARGIN)),
             float(env._geom_in_contact(START_BUTTON_GEOM)),
+            float(np.linalg.norm(wrists - hot_dog, axis=1).min()),
+            float(hand_touches_hot_dog),
+            rise if hand_touches_hot_dog else 0.0,
+            float(np.linalg.norm(in_microwave_frame - self._cavity_centre)),
+            float(_in_contact(data, self._hand_geoms, self._door_geoms)),
         )
 
 

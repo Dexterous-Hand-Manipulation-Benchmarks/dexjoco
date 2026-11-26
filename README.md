@@ -84,7 +84,10 @@ evaluation noise of one checkpoint on these scenes; not the variation between tr
 touches a food geom at any step; the hand is the Inspire hand, every geom below the body of upstream's
 `attachment_site`, without the Panda arm's last link), `max_food_rise_in_hand` (the rise counted only at steps with such a contact), `food_in_bucket`, `max_bucket_lift`. Every measure is read after the physics step
 like upstream's success test, so it lags the state by one substep (2 ms). Microwave: `max_door_angle` (rad), `hot_dog_inside` and `button_contact` (flags: at any step of the
-episode).
+episode), `min_hand_hotdog_distance` (the nearer wrist flange of the two sides to the hot dog), `hand_hotdog_contact`,
+`max_hotdog_rise_in_hand` (rise since reset, counted only at steps where a hand touches the hot dog),
+`min_hotdog_cavity_distance` (to the centre of the interior box; not zero inside it) and `hand_door_contact` (a hand
+touches the door or its handle). The door is closed at reset in all 150 test scenes.
 
 `uv run python scripts/floor_check.py --task bimanual_microwave_cook --scenes 5` plays two policies that do not solve
 the task, the constant one that holds the home posture and a uniform-random one (seeded with upstream's policy seed of
