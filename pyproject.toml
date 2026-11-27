@@ -6,8 +6,16 @@ readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Alex Jenke" }]
 requires-python = "==3.10.*"
-# Pins of the DexJoCo-X authors (upstream/dexjoco-x/simulator/pyproject.toml:[project].dependencies).
+# The method side (pool, spec, messages, evaluation) needs only numpy and torch. The simulator pins live in the
+# `sim` extra, which the worker environment installs.
 dependencies = [
+    "numpy>=1.26",
+    "torch",
+]
+
+[project.optional-dependencies]
+# Pins of the DexJoCo-X authors (upstream/dexjoco-x/simulator/pyproject.toml:[project].dependencies).
+sim = [
     "dexjoco-x",
     "gymnasium==1.0.0",
     "mujoco==3.4.0",
@@ -24,7 +32,6 @@ dev = [
     "pytest",
     "ruff",
     "basedpyright",
-    "torch",
     "pytest-env>=1.7.1",
 ]
 

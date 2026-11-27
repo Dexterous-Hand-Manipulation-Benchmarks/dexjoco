@@ -1,5 +1,6 @@
 """The method side runs without mujoco and gymnasium; its workers run in the simulator's own environment."""
 
+import importlib.metadata
 import json
 import os
 import subprocess
@@ -8,9 +9,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT_PYTHON_VARIABLE = "DEXJOCO_CLIENT_PYTHON"
+SIMULATOR_PACKAGES = {"mujoco", "gymnasium", "dexjoco-x", "scipy"}
 
 
 def run_client(client_python: str, kind: str) -> dict[str, object]:
@@ -18,6 +21,16 @@ def run_client(client_python: str, kind: str) -> dict[str, object]:
     command = [client_python, str(ROOT / "tests" / "client_script.py"), kind, sys.executable]
     result = subprocess.run(command, capture_output=True, text=True, check=True, env=environment, cwd=ROOT)
     return json.loads(result.stdout.splitlines()[-1])
+
+
+def test_simulator_packages_are_an_optional_extra_not_a_core_dependency() -> None:
+    core: set[str] = set()
+    sim_extra: set[str] = set()
+    for requirement in map(Requirement, importlib.metadata.requires("dexjoco-bench") or []):
+        in_sim_extra = requirement.marker is not None and requirement.marker.evaluate({"extra": "sim"})
+        (sim_extra if in_sim_extra else core).add(requirement.name)
+    assert not SIMULATOR_PACKAGES & core
+    assert SIMULATOR_PACKAGES <= sim_extra
 
 
 def test_pool_with_the_fake_simulation_loads_neither_mujoco_nor_gymnasium() -> None:

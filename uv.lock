@@ -156,6 +156,12 @@ name = "dexjoco-bench"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "numpy" },
+    { name = "torch" },
+]
+
+[package.optional-dependencies]
+sim = [
     { name = "dexjoco-x" },
     { name = "gymnasium" },
     { name = "mujoco" },
@@ -169,17 +175,19 @@ dev = [
     { name = "pytest" },
     { name = "pytest-env" },
     { name = "ruff" },
-    { name = "torch" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "dexjoco-x", editable = "upstream/dexjoco-x/simulator" },
-    { name = "gymnasium", specifier = "==1.0.0" },
-    { name = "mujoco", specifier = "==3.4.0" },
-    { name = "numpy", specifier = "==1.26.4" },
-    { name = "scipy", specifier = "<1.15" },
+    { name = "dexjoco-x", marker = "extra == 'sim'", editable = "upstream/dexjoco-x/simulator" },
+    { name = "gymnasium", marker = "extra == 'sim'", specifier = "==1.0.0" },
+    { name = "mujoco", marker = "extra == 'sim'", specifier = "==3.4.0" },
+    { name = "numpy", specifier = ">=1.26" },
+    { name = "numpy", marker = "extra == 'sim'", specifier = "==1.26.4" },
+    { name = "scipy", marker = "extra == 'sim'", specifier = "<1.15" },
+    { name = "torch" },
 ]
+provides-extras = ["sim"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -187,7 +195,6 @@ dev = [
     { name = "pytest" },
     { name = "pytest-env", specifier = ">=1.7.1" },
     { name = "ruff" },
-    { name = "torch" },
 ]
 
 [[package]]

@@ -21,7 +21,7 @@ None changes physics or task logic: a test compares 50 steps of the patched `pic
 
 ```
 git clone --recurse-submodules <this repo>
-uv sync
+uv sync --extra sim
 uv run dexjoco-bench-setup
 ```
 
