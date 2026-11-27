@@ -29,6 +29,7 @@ dexjoco-bench-setup = "dexjoco_bench.setup:main"
 
 [dependency-groups]
 dev = [
+    "packaging",
     "pytest",
     "ruff",
     "basedpyright",

@@ -172,6 +172,7 @@ sim = [
 [package.dev-dependencies]
 dev = [
     { name = "basedpyright" },
+    { name = "packaging" },
     { name = "pytest" },
     { name = "pytest-env" },
     { name = "ruff" },
@@ -192,6 +193,7 @@ provides-extras = ["sim"]
 [package.metadata.requires-dev]
 dev = [
     { name = "basedpyright" },
+    { name = "packaging" },
     { name = "pytest" },
     { name = "pytest-env", specifier = ">=1.7.1" },
     { name = "ruff" },
