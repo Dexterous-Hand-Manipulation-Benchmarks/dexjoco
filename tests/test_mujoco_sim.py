@@ -10,7 +10,7 @@ import torch
 from numpy.typing import NDArray
 
 from dexjoco_bench.action_map import home_action, to_native
-from dexjoco_bench.eval_protocol import load_protocol
+from dexjoco_bench.eval_protocol import load_protocol, validation_seed_range
 from dexjoco_bench.mujoco_sim import DIVERGENCE_WARNINGS, MujocoSimulation, reserved_scene_seeds
 from dexjoco_bench.pool import DexJocoVecEnv
 from dexjoco_bench.simulation import INSPIRE, PICK_BUCKET, NativeAction, SimulationDiverged, UpstreamFactory
@@ -127,6 +127,13 @@ def test_reserved_seeds_cover_the_official_test_smoke_and_demo_scenes(simulation
     official = [seed for seeds in protocol.test_scene_seeds.values() for seed in seeds]
     assert all(policy.is_excluded(seed) for seed in official)
     assert policy.is_excluded(protocol.smoke_seed_base)
+
+
+def test_validation_seeds_are_reserved_and_below_the_training_range(simulation: MujocoSimulation) -> None:
+    start, stop = validation_seed_range()
+    policy = SeedPolicy(reserved_scene_seeds(), train_start=simulation.spec.seeds.train_start, train_width=1)
+    assert policy.is_excluded(start) and policy.is_excluded(stop - 1)
+    assert stop <= simulation.spec.seeds.train_start
 
 
 def run_pool(run_seed: int) -> list[torch.Tensor]:

@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from dexjoco_bench.eval_protocol import load_protocol
+from dexjoco_bench.eval_protocol import SMOKE_SEEDS_PER_TASK, load_protocol, validation_seed_range
 from dexjoco_bench.simulation import NativeAction, SimStep, SimulationDiverged
 from dexjoco_bench.spec import (
     ActionLayout,
@@ -32,12 +32,10 @@ mujoco: Any = importlib.import_module("mujoco")  # untyped library
 # The order of the sides in the observation, the action and the state layout (`state_layout.py`); upstream's hand
 # metadata lists them in this order.
 SIDE_ORDERS = (("right",), ("right", "left"))
-# Training scene seeds start above every reserved range (test seeds 10,000,000+, smoke 20,000,000+, demo scenes
-# below 200,000); SeedPolicy refuses a start that overlaps one.
+# Training scene seeds start above every reserved range (test seeds 10,000,000+, smoke 20,000,000+, validation
+# 30,000,000+, demo scenes below 200,000); SeedPolicy refuses a start that overlaps one.
 TRAIN_SEED_START = 100_000_000
 TRAIN_SEED_WIDTH = 1_000_000_000  # numpy seeds must stay below 2**32
-# smoke.py seeds a run as base + 100 * task index + hand index.
-SMOKE_SEEDS_PER_TASK = 100
 # MjData fields that determine the state; the observation is computed on a copy (evaluation/runtime.py observation()).
 SIMULATION_STATE_FIELDS = ("qpos", "qvel", "act", "ctrl", "mocap_pos", "mocap_quat", "qacc_warmstart")
 # MuJoCo resets bad states to the model's defaults itself (upstream does not set mjDSBL_AUTORESET) and only counts a
@@ -52,14 +50,14 @@ FREE_VELOCITY_DIM = 6  # linear, then angular in the world frame
 
 
 def reserved_scene_seeds() -> tuple[tuple[int, int], ...]:
-    """Half-open seed ranges that training must not use: official test scenes, smoke runs and demo scenes."""
+    """Half-open seed ranges that training must not use: test, smoke, validation and demo scenes."""
     protocol = load_protocol()
     planned = importlib.import_module("dexjoco.benchmark6.protocol").planned_scenes()
     smoke_start = protocol.smoke_seed_base
     smoke_stop = smoke_start + SMOKE_SEEDS_PER_TASK * len(protocol.tasks)
     seeds = {seed for seeds in protocol.test_scene_seeds.values() for seed in seeds}
     seeds |= {scene["seed"] for scene in planned}
-    return _merged([(seed, seed + 1) for seed in seeds] + [(smoke_start, smoke_stop)])
+    return _merged([(seed, seed + 1) for seed in seeds] + [(smoke_start, smoke_stop), validation_seed_range()])
 
 
 def _merged(ranges: list[tuple[int, int]]) -> tuple[tuple[int, int], ...]:
