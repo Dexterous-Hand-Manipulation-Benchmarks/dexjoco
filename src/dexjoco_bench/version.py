@@ -22,6 +22,18 @@ class CheckoutState:
     # and no other change. `dexjoco-bench-setup` leaves the submodule in this state, so it is always "modified".
     simulator_has_exactly_our_patches: bool
 
+    @classmethod
+    def from_json(cls, text: str) -> "CheckoutState":
+        """The state as printed by `python -m dexjoco_bench.version`."""
+        raw = json.loads(text)
+        return cls(
+            head=str(raw["head"]),
+            simulator_head=str(raw["simulator_head"]),
+            simulator_pinned=str(raw["simulator_pinned"]),
+            uncommitted=tuple(str(line) for line in raw["uncommitted"]),
+            simulator_has_exactly_our_patches=bool(raw["simulator_has_exactly_our_patches"]),
+        )
+
     def problems(self) -> list[str]:
         """What makes the code of this run not follow from the commit alone; empty when it does."""
         found = [f"uncommitted change: {line}" for line in self.uncommitted]

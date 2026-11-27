@@ -1,12 +1,14 @@
 """The version record: a clean checkout with the patched simulator reports no problem; anything else is named."""
 
+import json
 import subprocess
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 from dexjoco_bench import setup
-from dexjoco_bench.version import checkout_state
+from dexjoco_bench.version import CheckoutState, checkout_state
 
 SUBMODULE = "upstream/dexjoco-x"
 ORIGINAL = "one\ntwo\n"
@@ -85,3 +87,8 @@ def test_a_simulator_commit_other_than_the_pinned_one_is_a_problem(checkout: Pat
     git(checkout / SUBMODULE, "commit", "-q", "-m", "other")
     git(checkout / SUBMODULE, "stash", "pop", "-q")
     assert any("but the repository pins" in problem for problem in checkout_state().problems())
+
+
+def test_the_state_survives_the_json_a_worker_environment_prints(checkout: Path) -> None:
+    state = checkout_state()
+    assert CheckoutState.from_json(json.dumps(asdict(state))) == state
