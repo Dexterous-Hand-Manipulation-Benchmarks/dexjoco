@@ -59,9 +59,9 @@ episode counter, and never fall into upstream's test, smoke or demo seed ranges.
 Adapter contract:
 - Every `info["log"]` value (`nan`, `success`, `episode_length`, the progress) is NaN for the envs whose episode did
   not end in this step, so the mean over the ended episodes of a step is `nanmean`.
-- A transition whose `info["log"]["nan"]` is 1 (the simulation diverged) must be dropped by the adapter and not
-  stored in a replay buffer: its observation is the last finite one, so it would be a terminal self-loop with
-  reward 0.
+- A transition whose `info["log"]["nan"]` is 1 (the simulation diverged) is terminated with reward 0, and its
+  `final_obs` is the last finite observation. Adapters keep it like any other terminal transition (one rule for all
+  methods) and report the rate of NaN ends; dropping these transitions instead is an ablation for later.
 - The discount is `env.spec.gamma`, defined once per task in `upstream_tasks.py` (0.997 for `pick_bucket`, 0.998 for
   `bimanual_microwave_cook`, whose demos are longer). Adapters read it from the spec and do not set their own (for a
   distributional critic, choose the return range from it).
