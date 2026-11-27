@@ -9,18 +9,20 @@ import torch
 from dexjoco_bench.eval_protocol import EvalScene, eval_scenes, load_protocol
 from dexjoco_bench.evaluation import EpisodeResult, EvaluationResult, evaluate, uniform_random_policy
 from dexjoco_bench.fake_sim import (
+    FAKE_HORIZON,
     FAKE_RISE_PER_STEP,
     FOOD_IN_BUCKET,
     FOOD_IN_BUCKET_STEP,
     FOOD_RISE,
     SCENE_SEED_ENTRY,
     FakeFactory,
+    fake_spec,
 )
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.pool import DexJocoVecEnv
 from dexjoco_bench.simulation import PICK_BUCKET
 
-from .helpers import FAKE_HORIZON, fake_spec, listed
+from .helpers import listed
 
 SPEC = fake_spec()
 SCENES = eval_scenes(PICK_BUCKET)[:5]

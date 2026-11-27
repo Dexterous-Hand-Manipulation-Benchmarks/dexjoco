@@ -19,6 +19,7 @@ from dexjoco_bench.fake_sim import (
     HAND_FOOD_CONTACT,
     WRIST_FOOD_DISTANCE,
     FakeFactory,
+    fake_spec,
 )
 from dexjoco_bench.messages import EndCause
 from dexjoco_bench.pool import DexJocoVecEnv
@@ -26,7 +27,7 @@ from dexjoco_bench.progress import ProgressSample, ProgressTracker
 from dexjoco_bench.reward import SuccessReward
 from dexjoco_bench.worker import Worker
 
-from .helpers import fake_spec, listed
+from .helpers import listed
 
 SPEC = fake_spec()
 ZERO_ACTION = np.zeros(SPEC.action.dim, dtype=np.float32)

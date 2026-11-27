@@ -6,18 +6,18 @@ from numpy.typing import NDArray
 
 from dexjoco_bench.eval_protocol import eval_scenes
 from dexjoco_bench.fake_sim import (
+    FAKE_HORIZON,
     FIRST_HAND_TARGET_ENTRY,
     FIRST_TCP_DELTA_ENTRY,
     SCENE_SEED_ENTRY,
     STEP_ENTRY,
     FakeFactory,
+    fake_spec,
 )
 from dexjoco_bench.messages import EndCause, StepReply, from_wire
 from dexjoco_bench.reward import StepView, SuccessReward
 from dexjoco_bench.simulation import PICK_BUCKET
 from dexjoco_bench.worker import Worker
-
-from .helpers import FAKE_HORIZON, fake_spec
 
 SPEC = fake_spec()
 ZERO_ACTION = np.zeros(SPEC.action.dim, dtype=np.float32)

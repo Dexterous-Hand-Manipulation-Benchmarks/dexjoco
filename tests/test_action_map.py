@@ -3,9 +3,8 @@ import pytest
 from numpy.typing import NDArray
 
 from dexjoco_bench.action_map import from_native, from_native_side, home_action, to_native, to_native_side
+from dexjoco_bench.fake_sim import FAKE_MAX_ROTATION, FAKE_MAX_TRANSLATION, fake_spec
 from dexjoco_bench.spec import TCP_DELTA_DIMS, ActionLayout, SideActionLayout
-
-from .helpers import FAKE_MAX_ROTATION, FAKE_MAX_TRANSLATION, fake_spec
 
 SPEC = fake_spec()
 LAYOUT = SPEC.action
