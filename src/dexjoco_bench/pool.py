@@ -224,7 +224,8 @@ class DexJocoVecEnv:
             )
         try:
             reply = connection.recv()
-        except EOFError:
+        # A dead worker shows up as EOFError on macOS and as ConnectionResetError on Linux.
+        except (EOFError, ConnectionResetError):
             raise self._worker_lost(worker_id) from None
         if not isinstance(reply, expected):
             self.close()
