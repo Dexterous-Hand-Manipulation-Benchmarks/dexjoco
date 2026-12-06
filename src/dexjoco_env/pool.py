@@ -16,7 +16,7 @@ from typing import Any, TypeVar
 import numpy as np
 import torch
 from numpy.typing import NDArray
-from vecenv_contract import AUTORESET_SAME_STEP
+from vecenv_contract import AUTORESET_SAME_STEP, BoxSpace
 from vecenv_contract import EndCauses as BaseEndCauses
 
 from dexjoco_env.messages import Command, EndCause, StepReply, WorkerJob, from_wire
@@ -33,19 +33,6 @@ CLOSE_TIMEOUT_S = 10.0
 DEFAULT_REWARD = SuccessReward()
 
 Reply = TypeVar("Reply")
-
-
-@dataclass(frozen=True, slots=True)
-class BoxSpace:
-    """Bounds of a flat float vector, with the fields of a `gymnasium.spaces.Box` that the contract uses."""
-
-    shape: tuple[int, ...]
-    low: torch.Tensor
-    high: torch.Tensor
-
-    @classmethod
-    def uniform(cls, dim: int, low: float, high: float) -> "BoxSpace":
-        return cls((dim,), torch.full((dim,), low), torch.full((dim,), high))
 
 
 @dataclass(frozen=True, slots=True)
