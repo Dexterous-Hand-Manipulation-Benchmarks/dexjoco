@@ -10,10 +10,10 @@ from typing import Any, ClassVar, Protocol, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from dexjoco_bench.progress import ProgressSample
-from dexjoco_bench.simulation import MICROWAVE_COOK, PICK_BUCKET
-from dexjoco_bench.spec import Aggregate, ProgressMeasure
-from dexjoco_bench.upstream import BucketEnv, Data, MicrowaveEnv, Model, SimEnvInternals, address
+from dexjoco_env.progress import ProgressSample
+from dexjoco_env.simulation import MICROWAVE_COOK, PICK_BUCKET
+from dexjoco_env.spec import Aggregate, ProgressMeasure
+from dexjoco_env.upstream import BucketEnv, Data, MicrowaveEnv, Model, SimEnvInternals, address
 
 Reader = Callable[[], NDArray[np.float64]]
 

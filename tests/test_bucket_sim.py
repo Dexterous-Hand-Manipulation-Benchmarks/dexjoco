@@ -9,14 +9,14 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from dexjoco_bench.action_map import home_action, to_native
-from dexjoco_bench.messages import EndCause
-from dexjoco_bench.mujoco_sim import MujocoSimulation
-from dexjoco_bench.reward import SuccessReward
-from dexjoco_bench.simulation import INSPIRE, PICK_BUCKET, NativeAction
-from dexjoco_bench.upstream import address
-from dexjoco_bench.upstream_tasks import BUCKET_CORNER_SITES, FOOD_BODY
-from dexjoco_bench.worker import Worker
+from dexjoco_env.action_map import home_action, to_native
+from dexjoco_env.messages import EndCause
+from dexjoco_env.mujoco_sim import MujocoSimulation
+from dexjoco_env.reward import SuccessReward
+from dexjoco_env.simulation import INSPIRE, PICK_BUCKET, NativeAction
+from dexjoco_env.upstream import address
+from dexjoco_env.upstream_tasks import BUCKET_CORNER_SITES, FOOD_BODY
+from dexjoco_env.worker import Worker
 
 pytestmark = pytest.mark.sim
 

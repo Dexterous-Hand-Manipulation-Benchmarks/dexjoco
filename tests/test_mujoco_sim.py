@@ -9,14 +9,14 @@ import pytest
 import torch
 from numpy.typing import NDArray
 
-from dexjoco_bench.action_map import home_action, to_native
-from dexjoco_bench.eval_protocol import load_protocol, validation_seed_range
-from dexjoco_bench.mujoco_sim import DIVERGENCE_WARNINGS, MujocoSimulation, reserved_scene_seeds
-from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import INSPIRE, PICK_BUCKET, NativeAction, SimulationDiverged, UpstreamFactory
-from dexjoco_bench.spec import TCP_DELTA_DIMS, SeedPolicy
-from dexjoco_bench.upstream import address
-from dexjoco_bench.upstream_tasks import BUCKET_CORNER_SITES
+from dexjoco_env.action_map import home_action, to_native
+from dexjoco_env.eval_protocol import load_protocol, validation_seed_range
+from dexjoco_env.mujoco_sim import DIVERGENCE_WARNINGS, MujocoSimulation, reserved_scene_seeds
+from dexjoco_env.pool import DexJocoVecEnv
+from dexjoco_env.simulation import INSPIRE, PICK_BUCKET, NativeAction, SimulationDiverged, UpstreamFactory
+from dexjoco_env.spec import TCP_DELTA_DIMS, SeedPolicy
+from dexjoco_env.upstream import address
+from dexjoco_env.upstream_tasks import BUCKET_CORNER_SITES
 
 from .state_comparison import assert_state_block_equals_upstream_runtime
 

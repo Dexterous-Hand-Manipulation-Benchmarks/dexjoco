@@ -12,9 +12,9 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from dexjoco_bench.eval_protocol import SMOKE_SEEDS_PER_TASK, load_protocol, validation_seed_range
-from dexjoco_bench.simulation import NativeAction, SimStep, SimulationDiverged
-from dexjoco_bench.spec import (
+from dexjoco_env.eval_protocol import SMOKE_SEEDS_PER_TASK, load_protocol, validation_seed_range
+from dexjoco_env.simulation import NativeAction, SimStep, SimulationDiverged
+from dexjoco_env.spec import (
     ActionLayout,
     EndSemantics,
     ObsBlock,
@@ -23,9 +23,9 @@ from dexjoco_bench.spec import (
     SideActionLayout,
     TaskSpec,
 )
-from dexjoco_bench.state_layout import STATE_DIM, TCP_SLOT, hand_start, state_mask, tcp_start
-from dexjoco_bench.upstream import SimEnvInternals, address, make_upstream_env
-from dexjoco_bench.upstream_tasks import Reader, TaskReadouts, task_readouts
+from dexjoco_env.state_layout import STATE_DIM, TCP_SLOT, hand_start, state_mask, tcp_start
+from dexjoco_env.upstream import SimEnvInternals, address, make_upstream_env
+from dexjoco_env.upstream_tasks import Reader, TaskReadouts, task_readouts
 
 mujoco: Any = importlib.import_module("mujoco")  # untyped library
 

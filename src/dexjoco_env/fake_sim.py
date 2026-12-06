@@ -7,8 +7,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from dexjoco_bench.simulation import NativeAction, SimStep, Simulation, SimulationDiverged
-from dexjoco_bench.spec import (
+from dexjoco_env.simulation import NativeAction, SimStep, Simulation, SimulationDiverged
+from dexjoco_env.spec import (
     ActionLayout,
     Aggregate,
     EndSemantics,

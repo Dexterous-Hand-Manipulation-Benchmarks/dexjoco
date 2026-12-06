@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from dexjoco_bench import setup
-from dexjoco_bench.version import CheckoutState, checkout_state
+from dexjoco_env import setup
+from dexjoco_env.version import CheckoutState, checkout_state
 
 SUBMODULE = "upstream/dexjoco-x"
 ORIGINAL = "one\ntwo\n"
@@ -30,7 +30,7 @@ def git(directory: Path, *arguments: str) -> None:
 
 @pytest.fixture
 def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A repository with a simulator submodule that has our patch applied, as `dexjoco-bench-setup` leaves it."""
+    """A repository with a simulator submodule that has our patch applied, as `dexjoco-env-setup` leaves it."""
     simulator_origin = tmp_path / "origin"
     simulator_origin.mkdir()
     (simulator_origin / "file.txt").write_text(ORIGINAL)

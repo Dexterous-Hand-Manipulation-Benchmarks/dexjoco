@@ -1,11 +1,11 @@
-# dexjoco-bench
+# dexjoco-env
 
 Benchmark environment layer for [DexJoCo-X](https://github.com/dexjoco-x/DexJoCo-X-public), used to
 compare reinforcement-learning methods on its tasks.
 
 Upstream is a git submodule at `upstream/dexjoco-x`, pinned to commit `47f2c99`. We never copy or
 modify upstream files in git history: our fixes are a patch set in `patches/` that
-`dexjoco-bench-setup` applies to the submodule work tree (idempotent; it fails with instructions if a
+`dexjoco-env-setup` applies to the submodule work tree (idempotent; it fails with instructions if a
 patch neither applies nor is already applied). The patches
 - defer upstream's renderer until rendering is asked for, so the environments run headless. This covers the
   Inspire `pick_bucket` and `bimanual_microwave_cook` tasks; the other tasks (`hammer_nail`, `bimanual_photograph`,
@@ -22,7 +22,7 @@ None changes physics or task logic: a test compares 50 steps of the patched `pic
 ```
 git clone --recurse-submodules <this repo>
 uv sync --extra sim
-uv run dexjoco-bench-setup
+uv run dexjoco-env-setup
 ```
 
 Python 3.10 and the authors' pins (`mujoco==3.4.0`, `gymnasium==1.0.0`, `numpy==1.26.4`) are fixed in
@@ -36,8 +36,8 @@ The simulator and the method run in different Python environments, because upstr
 this repository's environment:
 
 ```python
-from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import UpstreamFactory
+from dexjoco_env.pool import DexJocoVecEnv
+from dexjoco_env.simulation import UpstreamFactory
 
 env = DexJocoVecEnv(
     UpstreamFactory("pick_bucket", "inspire"),
@@ -73,7 +73,7 @@ hot dog pose and velocity, door angle and velocity, the microwave's position, wh
 
 ## Evaluation and the floor check
 
-`dexjoco_bench.evaluation.evaluate(env, policy, scenes)` plays upstream's test scenes (`eval_scenes("pick_bucket")`:
+`dexjoco_env.evaluation.evaluate(env, policy, scenes)` plays upstream's test scenes (`eval_scenes("pick_bucket")`:
 150 scene seeds `10_000_000 + task index * 1000 + i` and policy seeds 17 to 166, read from upstream's
 `eval_protocol.json`) with a deterministic policy, each episode to its first success or the horizon. The result holds
 per-episode success, time to success, return and progress, and the success rate with its Wilson 95 % interval (the

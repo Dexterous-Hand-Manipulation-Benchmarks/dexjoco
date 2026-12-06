@@ -16,11 +16,11 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 
-from dexjoco_bench.messages import Command, EndCause, StepReply, WorkerJob, from_wire
-from dexjoco_bench.progress import no_progress
-from dexjoco_bench.reward import Reward, SuccessReward
-from dexjoco_bench.simulation import SimulationFactory
-from dexjoco_bench.spec import TaskSpec
+from dexjoco_env.messages import Command, EndCause, StepReply, WorkerJob, from_wire
+from dexjoco_env.progress import no_progress
+from dexjoco_env.reward import Reward, SuccessReward
+from dexjoco_env.simulation import SimulationFactory
+from dexjoco_env.spec import TaskSpec
 
 # gymnasium.vector.AutoresetMode.SAME_STEP.value, as in DexMachinaVecEnv.
 AUTORESET_SAME_STEP = "SameStep"
@@ -76,7 +76,7 @@ class DexJocoVecEnv:
     ) -> None:
         """`python` is the interpreter of the simulator's own environment, which the workers run in.
 
-        `reward` is pickled to the workers, so it must be importable there (see `dexjoco_bench.reward`).
+        `reward` is pickled to the workers, so it must be importable there (see `dexjoco_env.reward`).
         """
         self.num_envs = num_envs
         self.device = device
@@ -193,7 +193,7 @@ class DexJocoVecEnv:
 
     def _start_worker(self, python: str, job: WorkerJob) -> None:
         parent, child = socket.socketpair()
-        command = [python, "-m", "dexjoco_bench.worker", str(child.fileno())]
+        command = [python, "-m", "dexjoco_env.worker", str(child.fileno())]
         process = subprocess.Popen(command, pass_fds=[child.fileno()], env={**os.environ, **SINGLE_THREAD_ENV})
         child.close()
         connection = Connection(parent.detach())
@@ -240,7 +240,7 @@ class DexJocoVecEnv:
         self.close()
         return RuntimeError(
             f"Worker {worker_id} exited with code {process.returncode}; its traceback is in this process's stderr. "
-            "If it is an import error, `python` is not the interpreter of the environment that has dexjoco_bench "
+            "If it is an import error, `python` is not the interpreter of the environment that has dexjoco_env "
             "and mujoco. The pool is closed."
         )
 

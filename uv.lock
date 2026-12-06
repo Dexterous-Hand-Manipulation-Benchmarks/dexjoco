@@ -152,7 +152,7 @@ nvtx = [
 ]
 
 [[package]]
-name = "dexjoco-bench"
+name = "dexjoco-env"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

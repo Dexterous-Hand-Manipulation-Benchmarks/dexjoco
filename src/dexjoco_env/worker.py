@@ -1,4 +1,4 @@
-"""One env in one process: `python -m dexjoco_bench.worker <fd>`; the pool in `pool.py` starts these."""
+"""One env in one process: `python -m dexjoco_env.worker <fd>`; the pool in `pool.py` starts these."""
 
 import sys
 from multiprocessing.connection import Connection
@@ -6,12 +6,12 @@ from multiprocessing.connection import Connection
 import numpy as np
 from numpy.typing import NDArray
 
-from dexjoco_bench.action_map import to_native
-from dexjoco_bench.messages import Command, EndCause, StepReply, WorkerJob, from_wire, to_wire
-from dexjoco_bench.progress import ProgressTracker
-from dexjoco_bench.reward import Reward, StepView
-from dexjoco_bench.simulation import Simulation, SimulationDiverged
-from dexjoco_bench.spec import TaskSpec
+from dexjoco_env.action_map import to_native
+from dexjoco_env.messages import Command, EndCause, StepReply, WorkerJob, from_wire, to_wire
+from dexjoco_env.progress import ProgressTracker
+from dexjoco_env.reward import Reward, StepView
+from dexjoco_env.simulation import Simulation, SimulationDiverged
+from dexjoco_env.spec import TaskSpec
 
 
 class Worker:

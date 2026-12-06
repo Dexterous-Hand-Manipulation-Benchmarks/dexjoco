@@ -10,12 +10,12 @@ from collections.abc import Iterator
 import pytest
 import torch
 
-import dexjoco_bench.pool as pool_module
-from dexjoco_bench.eval_protocol import eval_scenes
-from dexjoco_bench.fake_sim import DIE_EXIT_CODE, FAKE_HORIZON, SCENE_SEED_ENTRY, STEP_ENTRY, FakeFactory, fake_spec
-from dexjoco_bench.messages import Command, StepReply, WorkerJob
-from dexjoco_bench.pool import AUTORESET_SAME_STEP, DexJocoVecEnv
-from dexjoco_bench.simulation import PICK_BUCKET
+import dexjoco_env.pool as pool_module
+from dexjoco_env.eval_protocol import eval_scenes
+from dexjoco_env.fake_sim import DIE_EXIT_CODE, FAKE_HORIZON, SCENE_SEED_ENTRY, STEP_ENTRY, FakeFactory, fake_spec
+from dexjoco_env.messages import Command, StepReply, WorkerJob
+from dexjoco_env.pool import AUTORESET_SAME_STEP, DexJocoVecEnv
+from dexjoco_env.simulation import PICK_BUCKET
 
 from .helpers import listed
 

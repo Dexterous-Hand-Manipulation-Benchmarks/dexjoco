@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from dexjoco_bench import setup
+from dexjoco_env import setup
 
 PATCH = """\
 --- a/file.txt

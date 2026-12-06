@@ -9,12 +9,12 @@ policy seed of the scene).
 import argparse
 import sys
 
-from dexjoco_bench.action_map import home_action
-from dexjoco_bench.eval_protocol import eval_scenes
-from dexjoco_bench.evaluation import EvaluationResult, Policy, constant_policy, evaluate, uniform_random_policy
-from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import INSPIRE, PICK_BUCKET, UpstreamFactory
-from dexjoco_bench.spec import ProgressMeasure
+from dexjoco_env.action_map import home_action
+from dexjoco_env.eval_protocol import eval_scenes
+from dexjoco_env.evaluation import EvaluationResult, Policy, constant_policy, evaluate, uniform_random_policy
+from dexjoco_env.pool import DexJocoVecEnv
+from dexjoco_env.simulation import INSPIRE, PICK_BUCKET, UpstreamFactory
+from dexjoco_env.spec import ProgressMeasure
 
 RUN_SEED = 0  # irrelevant for the test scenes; the pool needs one
 MEASURE_WIDTH = 24
@@ -45,7 +45,7 @@ def main() -> None:
     parser.add_argument("--task", default=PICK_BUCKET, help="an upstream task with an observation layout")
     parser.add_argument("--scenes", type=int, default=10, help="how many of the 150 test scenes to play")
     parser.add_argument("--workers", type=int, default=2, help="worker processes (about 2.5 GB of RAM each)")
-    parser.add_argument("--worker-python", default=sys.executable, help="interpreter with mujoco and dexjoco_bench")
+    parser.add_argument("--worker-python", default=sys.executable, help="interpreter with mujoco and dexjoco_env")
     args = parser.parse_args()
     scenes = eval_scenes(args.task)[: args.scenes]
     env = DexJocoVecEnv(UpstreamFactory(args.task, INSPIRE), args.worker_python, args.workers, RUN_SEED)

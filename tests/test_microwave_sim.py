@@ -9,17 +9,17 @@ import pytest
 import torch
 from numpy.typing import NDArray
 
-from dexjoco_bench.action_map import home_action, to_native
-from dexjoco_bench.eval_protocol import eval_scenes
-from dexjoco_bench.evaluation import constant_policy, evaluate
-from dexjoco_bench.messages import EndCause
-from dexjoco_bench.mujoco_sim import MujocoSimulation
-from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.reward import SuccessReward
-from dexjoco_bench.simulation import INSPIRE, MICROWAVE_COOK, NativeAction, UpstreamFactory
-from dexjoco_bench.upstream import address
-from dexjoco_bench.upstream_tasks import INTERIOR_SITES, MICROWAVE_GAMMA
-from dexjoco_bench.worker import Worker
+from dexjoco_env.action_map import home_action, to_native
+from dexjoco_env.eval_protocol import eval_scenes
+from dexjoco_env.evaluation import constant_policy, evaluate
+from dexjoco_env.messages import EndCause
+from dexjoco_env.mujoco_sim import MujocoSimulation
+from dexjoco_env.pool import DexJocoVecEnv
+from dexjoco_env.reward import SuccessReward
+from dexjoco_env.simulation import INSPIRE, MICROWAVE_COOK, NativeAction, UpstreamFactory
+from dexjoco_env.upstream import address
+from dexjoco_env.upstream_tasks import INTERIOR_SITES, MICROWAVE_GAMMA
+from dexjoco_env.worker import Worker
 
 from .state_comparison import assert_state_block_equals_upstream_runtime
 

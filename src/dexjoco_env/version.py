@@ -1,6 +1,6 @@
 """Which code a run used: the commit of this repository, the simulator's commit, and what is not committed. Stdlib only.
 
-`python -m dexjoco_bench.version` prints the state as JSON, so a method can ask the interpreter that runs the workers.
+`python -m dexjoco_env.version` prints the state as JSON, so a method can ask the interpreter that runs the workers.
 """
 
 import json
@@ -8,7 +8,7 @@ import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from dexjoco_bench import setup
+from dexjoco_env import setup
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,12 +19,12 @@ class CheckoutState:
     # `git status --porcelain` lines of this repository outside the submodule: uncommitted or untracked changes.
     uncommitted: tuple[str, ...]
     # The submodule's working tree differs from its commit by exactly our patches (`patches/`): all of them applied
-    # and no other change. `dexjoco-bench-setup` leaves the submodule in this state, so it is always "modified".
+    # and no other change. `dexjoco-env-setup` leaves the submodule in this state, so it is always "modified".
     simulator_has_exactly_our_patches: bool
 
     @classmethod
     def from_json(cls, text: str) -> "CheckoutState":
-        """The state as printed by `python -m dexjoco_bench.version`."""
+        """The state as printed by `python -m dexjoco_env.version`."""
         raw = json.loads(text)
         return cls(
             head=str(raw["head"]),
@@ -43,7 +43,7 @@ class CheckoutState:
             )
         if not self.simulator_has_exactly_our_patches:
             found.append(
-                "the simulator's working tree is not exactly the pinned commit plus patches/ (run dexjoco-bench-setup)"
+                "the simulator's working tree is not exactly the pinned commit plus patches/ (run dexjoco-env-setup)"
             )
         return found
 
@@ -53,7 +53,7 @@ def _git(directory: Path, *arguments: str) -> str:
     if result.returncode != 0:
         raise RuntimeError(
             f"git {' '.join(arguments)} failed in {directory} ({result.stderr.strip()}). The run has to record which "
-            "commit it used, so dexjoco_bench must be installed editable from its git checkout (with the simulator "
+            "commit it used, so dexjoco_env must be installed editable from its git checkout (with the simulator "
             "submodule initialised): `uv pip install -e <checkout>`."
         )
     return result.stdout.rstrip("\n")

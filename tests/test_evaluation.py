@@ -6,9 +6,9 @@ from collections.abc import Iterator, Sequence
 import pytest
 import torch
 
-from dexjoco_bench.eval_protocol import EvalScene, eval_scenes, load_protocol
-from dexjoco_bench.evaluation import EpisodeResult, EvaluationResult, evaluate, uniform_random_policy
-from dexjoco_bench.fake_sim import (
+from dexjoco_env.eval_protocol import EvalScene, eval_scenes, load_protocol
+from dexjoco_env.evaluation import EpisodeResult, EvaluationResult, evaluate, uniform_random_policy
+from dexjoco_env.fake_sim import (
     FAKE_HORIZON,
     FAKE_RISE_PER_STEP,
     FOOD_IN_BUCKET,
@@ -18,9 +18,9 @@ from dexjoco_bench.fake_sim import (
     FakeFactory,
     fake_spec,
 )
-from dexjoco_bench.messages import EndCause
-from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import PICK_BUCKET
+from dexjoco_env.messages import EndCause
+from dexjoco_env.pool import DexJocoVecEnv
+from dexjoco_env.simulation import PICK_BUCKET
 
 from .helpers import listed
 

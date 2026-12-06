@@ -2,7 +2,7 @@
 
 import pytest
 
-from dexjoco_bench.eval_protocol import (
+from dexjoco_env.eval_protocol import (
     SMOKE_SEEDS_PER_TASK,
     VALIDATION_SEEDS_PER_TASK,
     eval_scenes,
@@ -10,8 +10,8 @@ from dexjoco_bench.eval_protocol import (
     validation_scenes,
     validation_seed_range,
 )
-from dexjoco_bench.simulation import MICROWAVE_COOK, PICK_BUCKET
-from dexjoco_bench.spec import SeedPolicy
+from dexjoco_env.simulation import MICROWAVE_COOK, PICK_BUCKET
+from dexjoco_env.spec import SeedPolicy
 
 # evaluation/README.md: scene seeds are 10_000_000 + task_index * 1000 + episode_index, policy seeds run 17 to 166.
 SCENE_SEED_BASE = 10_000_000

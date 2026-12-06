@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from dexjoco_bench.setup import UPSTREAM
+from dexjoco_env.setup import UPSTREAM
 
 pytestmark = pytest.mark.sim
 

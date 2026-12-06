@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from dexjoco_bench.eval_protocol import eval_scenes
-from dexjoco_bench.fake_sim import (
+from dexjoco_env.eval_protocol import eval_scenes
+from dexjoco_env.fake_sim import (
     FAKE_HORIZON,
     FIRST_HAND_TARGET_ENTRY,
     FIRST_TCP_DELTA_ENTRY,
@@ -14,10 +14,10 @@ from dexjoco_bench.fake_sim import (
     FakeFactory,
     fake_spec,
 )
-from dexjoco_bench.messages import EndCause, StepReply, from_wire
-from dexjoco_bench.reward import StepView, SuccessReward
-from dexjoco_bench.simulation import PICK_BUCKET
-from dexjoco_bench.worker import Worker
+from dexjoco_env.messages import EndCause, StepReply, from_wire
+from dexjoco_env.reward import StepView, SuccessReward
+from dexjoco_env.simulation import PICK_BUCKET
+from dexjoco_env.worker import Worker
 
 SPEC = fake_spec()
 ZERO_ACTION = np.zeros(SPEC.action.dim, dtype=np.float32)

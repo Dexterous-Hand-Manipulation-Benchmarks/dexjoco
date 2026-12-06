@@ -8,9 +8,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from dexjoco_bench.eval_protocol import EVALUATION_DIR
-from dexjoco_bench.mujoco_sim import MujocoSimulation
-from dexjoco_bench.state_layout import STATE_DIM, TCP_SLOT, tcp_start
+from dexjoco_env.eval_protocol import EVALUATION_DIR
+from dexjoco_env.mujoco_sim import MujocoSimulation
+from dexjoco_env.state_layout import STATE_DIM, TCP_SLOT, tcp_start
 
 STATE_SCRIPT = Path(__file__).parent / "upstream_state.py"
 QUATERNION = slice(3, TCP_SLOT)  # within a TCP slot: position, then the quaternion w, x, y, z

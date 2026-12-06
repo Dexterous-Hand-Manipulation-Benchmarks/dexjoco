@@ -12,10 +12,10 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 
-from dexjoco_bench.eval_protocol import EvalScene
-from dexjoco_bench.messages import EndCause
-from dexjoco_bench.pool import DexJocoVecEnv, EndCauses
-from dexjoco_bench.spec import TaskSpec
+from dexjoco_env.eval_protocol import EvalScene
+from dexjoco_env.messages import EndCause
+from dexjoco_env.pool import DexJocoVecEnv, EndCauses
+from dexjoco_env.spec import TaskSpec
 
 # z of the two-sided 95 % normal interval
 Z_95 = 1.959964

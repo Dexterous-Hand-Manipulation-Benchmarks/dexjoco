@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from dexjoco_bench.setup import PATCH_DIR, is_applied, patches
+from dexjoco_env.setup import PATCH_DIR, is_applied, patches
 
 
 def test_patches_exist() -> None:
@@ -13,7 +13,7 @@ def test_patches_exist() -> None:
 
 @pytest.mark.parametrize("patch", patches(), ids=lambda p: p.name)
 def test_patch_is_applied(patch: Path) -> None:
-    assert is_applied(patch), f"run `uv run dexjoco-bench-setup` ({patch})"
+    assert is_applied(patch), f"run `uv run dexjoco-env-setup` ({patch})"
 
 
 def test_libm_is_loaded_portably() -> None:

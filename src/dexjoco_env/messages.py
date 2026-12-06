@@ -9,9 +9,9 @@ from enum import Enum, IntEnum
 import numpy as np
 from numpy.typing import NDArray
 
-from dexjoco_bench.progress import EpisodeProgress
-from dexjoco_bench.reward import Reward
-from dexjoco_bench.simulation import SimulationFactory
+from dexjoco_env.progress import EpisodeProgress
+from dexjoco_env.reward import Reward
+from dexjoco_env.simulation import SimulationFactory
 
 WIRE_DTYPE = np.float32
 

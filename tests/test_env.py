@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from dexjoco_bench.simulation import INSPIRE, MICROWAVE_COOK, PICK_BUCKET
-from dexjoco_bench.upstream import Observation, SimEnv, make_upstream_env
+from dexjoco_env.simulation import INSPIRE, MICROWAVE_COOK, PICK_BUCKET
+from dexjoco_env.upstream import Observation, SimEnv, make_upstream_env
 
 pytestmark = pytest.mark.sim
 

@@ -7,8 +7,8 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import NDArray
 
-from dexjoco_bench.progress import ProgressSample
-from dexjoco_bench.spec import TaskSpec
+from dexjoco_env.progress import ProgressSample
+from dexjoco_env.spec import TaskSpec
 
 # One upstream action per side, in the order of `ActionLayout.sides`.
 NativeAction = tuple[NDArray[np.float64], ...]
@@ -52,6 +52,6 @@ class UpstreamFactory:
     hand: str
 
     def __call__(self) -> Simulation:
-        from dexjoco_bench.mujoco_sim import MujocoSimulation  # noqa: PLC0415  (mujoco is not in the method's env)
+        from dexjoco_env.mujoco_sim import MujocoSimulation  # noqa: PLC0415  (mujoco is not in the method's env)
 
         return MujocoSimulation(self.task, self.hand)

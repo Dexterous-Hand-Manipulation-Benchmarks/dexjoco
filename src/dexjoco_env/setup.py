@@ -1,4 +1,4 @@
-"""Apply our patch set to the pinned DexJoCo-X submodule (`uv run dexjoco-bench-setup`)."""
+"""Apply our patch set to the pinned DexJoCo-X submodule (`uv run dexjoco-env-setup`)."""
 
 import subprocess
 import sys

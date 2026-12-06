@@ -8,7 +8,7 @@ its maximum ("at any step").
 import math
 from collections.abc import Sequence
 
-from dexjoco_bench.spec import Aggregate, ProgressMeasure
+from dexjoco_env.spec import Aggregate, ProgressMeasure
 
 # One value per measure after one step, in the order of `spec.progress`.
 ProgressSample = tuple[float, ...]

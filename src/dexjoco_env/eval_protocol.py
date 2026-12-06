@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass
 
-from dexjoco_bench.setup import UPSTREAM
+from dexjoco_env.setup import UPSTREAM
 
 # Scene seeds for model selection during training, between upstream's test seeds (10,000,000+) and smoke seeds
 # (20,000,000+) below and the training seeds (100,000,000+) above; each task has its own block.

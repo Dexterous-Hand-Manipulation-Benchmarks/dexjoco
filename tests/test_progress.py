@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import torch
 
-from dexjoco_bench.fake_sim import (
+from dexjoco_env.fake_sim import (
     BUCKET_LIFT,
     FAKE_LIFT_PER_STEP,
     FAKE_MEASURES,
@@ -21,11 +21,11 @@ from dexjoco_bench.fake_sim import (
     FakeFactory,
     fake_spec,
 )
-from dexjoco_bench.messages import EndCause
-from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.progress import ProgressSample, ProgressTracker
-from dexjoco_bench.reward import SuccessReward
-from dexjoco_bench.worker import Worker
+from dexjoco_env.messages import EndCause
+from dexjoco_env.pool import DexJocoVecEnv
+from dexjoco_env.progress import ProgressSample, ProgressTracker
+from dexjoco_env.reward import SuccessReward
+from dexjoco_env.worker import Worker
 
 from .helpers import listed
 

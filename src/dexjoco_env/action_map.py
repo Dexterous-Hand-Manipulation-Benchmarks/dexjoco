@@ -3,8 +3,8 @@
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from dexjoco_bench.simulation import NativeAction
-from dexjoco_bench.spec import (
+from dexjoco_env.simulation import NativeAction
+from dexjoco_env.spec import (
     ACTION_LIMIT,
     TCP_DELTA_DIMS,
     TCP_ROTATION_DIMS,

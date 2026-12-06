@@ -8,11 +8,11 @@ from typing import Any
 import numpy as np
 import pytest
 
-from dexjoco_bench.action_map import to_native
-from dexjoco_bench.eval_protocol import eval_scenes
-from dexjoco_bench.mujoco_sim import MujocoSimulation
-from dexjoco_bench.simulation import INSPIRE, MICROWAVE_COOK, PICK_BUCKET, NativeAction
-from dexjoco_bench.upstream import make_upstream_env
+from dexjoco_env.action_map import to_native
+from dexjoco_env.eval_protocol import eval_scenes
+from dexjoco_env.mujoco_sim import MujocoSimulation
+from dexjoco_env.simulation import INSPIRE, MICROWAVE_COOK, PICK_BUCKET, NativeAction
+from dexjoco_env.upstream import make_upstream_env
 
 pytestmark = pytest.mark.sim
 

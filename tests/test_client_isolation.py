@@ -26,7 +26,7 @@ def run_client(client_python: str, kind: str) -> dict[str, object]:
 def test_simulator_packages_are_an_optional_extra_not_a_core_dependency() -> None:
     core: set[str] = set()
     sim_extra: set[str] = set()
-    for requirement in map(Requirement, importlib.metadata.requires("dexjoco-bench") or []):
+    for requirement in map(Requirement, importlib.metadata.requires("dexjoco-env") or []):
         in_sim_extra = requirement.marker is not None and requirement.marker.evaluate({"extra": "sim"})
         (sim_extra if in_sim_extra else core).add(requirement.name)
     assert not SIMULATOR_PACKAGES & core

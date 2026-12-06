@@ -2,8 +2,8 @@ import pickle
 
 import pytest
 
-from dexjoco_bench.fake_sim import FAKE_EXCLUDED, FAKE_TRAIN_START, FAKE_TRAIN_WIDTH, fake_spec
-from dexjoco_bench.spec import ObsBlock, ObservationLayout, SeedPolicy
+from dexjoco_env.fake_sim import FAKE_EXCLUDED, FAKE_TRAIN_START, FAKE_TRAIN_WIDTH, fake_spec
+from dexjoco_env.spec import ObsBlock, ObservationLayout, SeedPolicy
 
 EPISODES = 200
 

@@ -9,9 +9,9 @@ import sys
 import numpy as np
 import torch
 
-from dexjoco_bench.fake_sim import FakeFactory, fake_spec
-from dexjoco_bench.pool import DexJocoVecEnv
-from dexjoco_bench.simulation import INSPIRE, PICK_BUCKET, SimulationFactory, UpstreamFactory
+from dexjoco_env.fake_sim import FakeFactory, fake_spec
+from dexjoco_env.pool import DexJocoVecEnv
+from dexjoco_env.simulation import INSPIRE, PICK_BUCKET, SimulationFactory, UpstreamFactory
 
 STEPS = 3
 
