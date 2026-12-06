@@ -27,7 +27,8 @@ jobs:
         run: |
           uv venv --python 3.10 .client-venv
           uv pip install --python .client-venv/bin/python --index-strategy unsafe-best-match \
-            --extra-index-url https://download.pytorch.org/whl/cpu numpy torch
+            --extra-index-url https://download.pytorch.org/whl/cpu numpy torch \
+            "git+https://github.com/Dexterous-Hand-Manipulation-Benchmarks/dexhand-bench#subdirectory=packages/vecenv_contract"
       - run: uv run pytest -q
         env:
           DEXJOCO_CLIENT_PYTHON: ${{ github.workspace }}/.client-venv/bin/python

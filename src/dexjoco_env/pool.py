@@ -4,6 +4,7 @@ Only numpy and torch are imported here (no mujoco, no gymnasium): the workers ru
 environment, started with its interpreter, and talk to this process through a socket pair.
 """
 
+import math
 import os
 import socket
 import subprocess
@@ -15,15 +16,15 @@ from typing import Any, TypeVar
 import numpy as np
 import torch
 from numpy.typing import NDArray
+from vecenv_contract import AUTORESET_SAME_STEP
+from vecenv_contract import EndCauses as BaseEndCauses
 
 from dexjoco_env.messages import Command, EndCause, StepReply, WorkerJob, from_wire
 from dexjoco_env.progress import no_progress
 from dexjoco_env.reward import Reward, SuccessReward
 from dexjoco_env.simulation import SimulationFactory
-from dexjoco_env.spec import TaskSpec
+from dexjoco_env.spec import ACTION_LIMIT, TaskSpec
 
-# gymnasium.vector.AutoresetMode.SAME_STEP.value, as in DexMachinaVecEnv.
-AUTORESET_SAME_STEP = "SameStep"
 # One BLAS thread per worker: measured 1.8-2.5x faster steps than the default thread count.
 SINGLE_THREAD_ENV = {name: "1" for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")}
 # Building a scene takes seconds; a step takes milliseconds. A worker silent for this long is hung.
@@ -35,7 +36,20 @@ Reply = TypeVar("Reply")
 
 
 @dataclass(frozen=True, slots=True)
-class EndCauses:
+class BoxSpace:
+    """Bounds of a flat float vector, with the fields of a `gymnasium.spaces.Box` that the contract uses."""
+
+    shape: tuple[int, ...]
+    low: torch.Tensor
+    high: torch.Tensor
+
+    @classmethod
+    def uniform(cls, dim: int, low: float, high: float) -> "BoxSpace":
+        return cls((dim,), torch.full((dim,), low), torch.full((dim,), high))
+
+
+@dataclass(frozen=True, slots=True)
+class EndCauses(BaseEndCauses):
     """Why each env's episode ended in this step: one bool tensor of shape (num_envs,) per cause."""
 
     success: torch.Tensor
@@ -97,6 +111,8 @@ class DexJocoVecEnv:
         self.spec = specs[0]
         self.obs_dim = self.spec.observation.dim
         self.action_dim = self.spec.action.dim
+        self.single_observation_space = BoxSpace.uniform(self.obs_dim, -math.inf, math.inf)
+        self.single_action_space = BoxSpace.uniform(self.action_dim, -ACTION_LIMIT, ACTION_LIMIT)
 
     def reset(
         self, seed: int | None = None, options: dict[str, Any] | None = None

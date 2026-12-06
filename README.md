@@ -30,6 +30,10 @@ Python 3.10 and the authors' pins (`mujoco==3.4.0`, `gymnasium==1.0.0`, `numpy==
 
 ## Using it from a method
 
+The method side depends on the shared vec-env contract package (`vecenv-contract`); outside the benchmark repo,
+install it with
+`pip install "git+https://github.com/Dexterous-Hand-Manipulation-Benchmarks/dexhand-bench#subdirectory=packages/vecenv_contract"`.
+
 The simulator and the method run in different Python environments, because upstream pins `mujoco`,
 `gymnasium` and `numpy` versions that the methods cannot share. The method imports only the client part
 (numpy and torch, no mujoco, no gymnasium) and starts one worker process per env with the interpreter of

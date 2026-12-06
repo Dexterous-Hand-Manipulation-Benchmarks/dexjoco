@@ -9,12 +9,13 @@ from collections.abc import Iterator
 
 import pytest
 import torch
+from vecenv_contract import AUTORESET_SAME_STEP, check_vec_env
 
 import dexjoco_env.pool as pool_module
 from dexjoco_env.eval_protocol import eval_scenes
 from dexjoco_env.fake_sim import DIE_EXIT_CODE, FAKE_HORIZON, SCENE_SEED_ENTRY, STEP_ENTRY, FakeFactory, fake_spec
 from dexjoco_env.messages import Command, StepReply, WorkerJob
-from dexjoco_env.pool import AUTORESET_SAME_STEP, DexJocoVecEnv
+from dexjoco_env.pool import DexJocoVecEnv
 from dexjoco_env.simulation import PICK_BUCKET
 
 from .helpers import listed
@@ -45,6 +46,14 @@ def pool() -> Iterator[DexJocoVecEnv]:
 
 def zero_actions() -> torch.Tensor:
     return torch.zeros(NUM_ENVS, SPEC.action.dim)
+
+
+def test_the_pool_conforms_to_the_vec_env_contract() -> None:
+    env = make_pool(success_step=2, nan_step=3)
+    try:
+        check_vec_env(env, steps=6)
+    finally:
+        env.close()
 
 
 def test_reset_gives_one_float32_observation_per_env(pool: DexJocoVecEnv) -> None:

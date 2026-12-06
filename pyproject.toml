@@ -11,6 +11,7 @@ requires-python = "==3.10.*"
 dependencies = [
     "numpy>=1.26",
     "torch",
+    "vecenv-contract",
 ]
 
 [project.optional-dependencies]
@@ -45,6 +46,8 @@ packages = ["src/dexjoco_env"]
 
 [tool.uv.sources]
 dexjoco-x = { path = "upstream/dexjoco-x/simulator", editable = true }
+# Resolves in the benchmark repo checkout (environments/dexjoco); switch to the git source once packages/vecenv_contract is on GitHub.
+vecenv-contract = { path = "../../packages/vecenv_contract", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

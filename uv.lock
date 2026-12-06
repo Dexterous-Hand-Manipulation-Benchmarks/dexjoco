@@ -158,6 +158,7 @@ source = { editable = "." }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
+    { name = "vecenv-contract" },
 ]
 
 [package.optional-dependencies]
@@ -187,6 +188,7 @@ requires-dist = [
     { name = "numpy", marker = "extra == 'sim'", specifier = "==1.26.4" },
     { name = "scipy", marker = "extra == 'sim'", specifier = "<1.15" },
     { name = "torch" },
+    { name = "vecenv-contract", editable = "../../packages/vecenv_contract" },
 ]
 provides-extras = ["sim"]
 
@@ -1059,6 +1061,23 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/91/02/9f6388420d5365a24317178157c02d4c737ab5c754baf036f6d0544ac21e/tyro-1.0.17.tar.gz", hash = "sha256:484a040f4bebf8374df2e3fa202b10e413f8d1506ca997ba18cd149bb540203e", size = 606203, upload-time = "2026-11-04T09:47:51.725Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/61/00/2f6e3ec8a96846564028bc20dd7d7a367f01c584067d01db9752d888aca0/tyro-1.0.17-py3-none-any.whl", hash = "sha256:89bbe5b4907965cac4077d2a1c3eaa3648afe177e214c57e490906d0ffef84c1", size = 217323, upload-time = "2026-11-04T09:47:49.994Z" },
+]
+
+[[package]]
+name = "vecenv-contract"
+version = "0.1.0"
+source = { editable = "../../packages/vecenv_contract" }
+dependencies = [
+    { name = "torch" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "torch" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "basedpyright" },
+    { name = "pytest", specifier = ">=8" },
 ]
 
 [[package]]
