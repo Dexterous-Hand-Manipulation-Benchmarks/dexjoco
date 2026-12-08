@@ -9,6 +9,7 @@ import os
 import socket
 import subprocess
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from multiprocessing.connection import Connection
 from typing import Any, TypeVar
@@ -19,8 +20,8 @@ from numpy.typing import NDArray
 from vecenv_contract import AUTORESET_SAME_STEP, BoxSpace
 from vecenv_contract import EndCauses as BaseEndCauses
 
-from dexjoco_env.messages import Command, EndCause, StepReply, WorkerJob, from_wire
-from dexjoco_env.progress import no_progress
+from dexjoco_env.messages import Command, EndCause, ResetReply, StepReply, WorkerJob, from_wire
+from dexjoco_env.progress import ProgressSample, no_progress
 from dexjoco_env.reward import Reward, SuccessReward
 from dexjoco_env.simulation import SimulationFactory
 from dexjoco_env.spec import ACTION_LIMIT, TaskSpec
@@ -58,10 +59,13 @@ class DexJocoVecEnv:
     The returned observation then belongs to the new episode and `info["final_obs"]` holds the ended episode's last
     one. A NaN end is terminated and its final observation is the last finite one.
 
-    `info["log"]` has per-env float tensors about the episode that ended in this step, and NaN where none did: `nan`
-    and `success` (1 or 0), `episode_length`, and the progress under the names of `spec.progress`. One convention for
-    all of them, so a reduction over a step's rows is `nanmean`, which is the mean over the rows where
-    `info["_final_obs"]` is True.
+    `info["log"]` has per-env float tensors about the episode that ended in this step, and NaN where none did: `nan` and
+    `success` (1 or 0), `episode_length`, and the progress under the names of `spec.progress`. One convention for all of
+    them, so a reduction over a step's rows is `nanmean`, which is the mean over the rows where `info["_final_obs"]` is
+    True. For rewards computed outside the env, `info["step_progress"]` has the same progress tensors for the sample
+    after this step (on an ending step, the ended episode's last sample; NaN only where the simulation diverged) and
+    `info["obs_progress"]` for the state the returned observation shows (after an end, the new episode's reset state).
+    `reset()` returns `obs_progress` in its info.
     """
 
     metadata: dict[str, Any] = {"autoreset_mode": AUTORESET_SAME_STEP}
@@ -112,9 +116,10 @@ class DexJocoVecEnv:
         self._require_open()
         for worker_id in range(self.num_envs):
             self._send(worker_id, Command.RESET, b"")
-        observations = [from_wire(self._receive(i, bytes)) for i in range(self.num_envs)]
+        replies = [self._receive(i, ResetReply) for i in range(self.num_envs)]
         self._episode_started = [True] * self.num_envs
-        return self._tensor(observations), {}
+        observations = [from_wire(r.observation) for r in replies]
+        return self._tensor(observations), {"obs_progress": self._per_measure([r.progress for r in replies])}
 
     def reset_env(self, worker_id: int, scene_seed: int) -> NDArray[np.float32]:
         """Start a new episode of one env in the given scene (evaluation); training scenes come from `reset`/`step`."""
@@ -122,7 +127,7 @@ class DexJocoVecEnv:
         if not 0 <= worker_id < self.num_envs:
             raise ValueError(f"worker_id {worker_id} is outside 0..{self.num_envs - 1}, the envs of this pool.")
         self._send(worker_id, Command.RESET_TO_SCENE, scene_seed)
-        observation = from_wire(self._receive(worker_id, bytes)).copy()
+        observation = from_wire(self._receive(worker_id, ResetReply).observation).copy()
         self._episode_started[worker_id] = True
         return observation
 
@@ -163,8 +168,10 @@ class DexJocoVecEnv:
                 "episode_length": self._at_end(
                     torch.tensor([r.episode_length for r in replies], dtype=torch.float32, device=self.device), ended
                 ),
-                **self._progress_log(replies),
+                **self._per_measure([r.progress for r in replies]),
             },
+            "step_progress": self._per_measure([r.step_progress for r in replies]),
+            "obs_progress": self._per_measure([r.obs_progress for r in replies]),
         }
         reward = torch.tensor([r.reward for r in replies], dtype=torch.float32, device=self.device)
         self.total_env_steps += self.num_envs
@@ -257,9 +264,10 @@ class DexJocoVecEnv:
     def _at_end(values: torch.Tensor, ended: torch.Tensor) -> torch.Tensor:
         return torch.where(ended, values, torch.nan)
 
-    def _progress_log(self, replies: list[StepReply]) -> dict[str, torch.Tensor]:
-        rows = [r.progress if r.progress is not None else no_progress(self.spec.progress) for r in replies]
+    def _per_measure(self, rows: Sequence[ProgressSample | None]) -> dict[str, torch.Tensor]:
+        """One float tensor per progress measure, NaN in the rows that have no values."""
+        filled = [row if row is not None else no_progress(self.spec.progress) for row in rows]
         return {
-            measure.name: torch.tensor([row[i] for row in rows], dtype=torch.float32, device=self.device)
+            measure.name: torch.tensor([row[i] for row in filled], dtype=torch.float32, device=self.device)
             for i, measure in enumerate(self.spec.progress)
         }

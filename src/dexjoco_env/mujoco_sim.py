@@ -13,6 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from dexjoco_env.eval_protocol import SMOKE_SEEDS_PER_TASK, load_protocol, validation_seed_range
+from dexjoco_env.progress import ProgressSample
 from dexjoco_env.simulation import NativeAction, SimStep, SimulationDiverged
 from dexjoco_env.spec import (
     ActionLayout,
@@ -106,6 +107,9 @@ class MujocoSimulation:
             raise SimulationDiverged(str(error)) from error
         self._raise_if_mujoco_reset_the_state()
         return SimStep(self._observation(), bool(info["succeed"]), self._task.progress())
+
+    def progress(self) -> ProgressSample:
+        return self._task.progress()
 
     def warning_count(self, warning: Any) -> int:
         """How often MuJoCo raised the warning (a member of `DIVERGENCE_WARNINGS`) since the last reset."""

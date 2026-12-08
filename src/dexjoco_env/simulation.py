@@ -35,6 +35,10 @@ class Simulation(Protocol):
         """Raises `SimulationDiverged` when the state becomes non-finite."""
         ...
 
+    def progress(self) -> ProgressSample:
+        """The progress sample of the current state (after `reset`, that of the reset state)."""
+        ...
+
 
 SimulationFactory = Callable[[], Simulation]
 

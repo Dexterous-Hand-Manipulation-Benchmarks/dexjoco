@@ -7,8 +7,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from dexjoco_env.action_map import to_native
-from dexjoco_env.messages import Command, EndCause, StepReply, WorkerJob, from_wire, to_wire
-from dexjoco_env.progress import ProgressTracker
+from dexjoco_env.messages import Command, EndCause, ResetReply, StepReply, WorkerJob, from_wire, to_wire
+from dexjoco_env.progress import ProgressSample, ProgressTracker
 from dexjoco_env.reward import Reward, StepView
 from dexjoco_env.simulation import Simulation, SimulationDiverged
 from dexjoco_env.spec import TaskSpec
@@ -33,6 +33,10 @@ class Worker:
         self._episodes += 1
         return self.reset_to_scene(seed)
 
+    def progress(self) -> ProgressSample:
+        """The sample of the state the last returned observation shows."""
+        return self._simulation.progress()
+
     def reset_to_scene(self, scene_seed: int) -> NDArray[np.float64]:
         """Start an episode in the given scene (evaluation); the training seed sequence does not advance."""
         self._length = 0
@@ -48,20 +52,27 @@ class Worker:
         except SimulationDiverged:
             # No usable observation exists; the last finite one is the final observation. Never bootstrap from it:
             # a NaN end is reported as terminated.
-            return self._end(EndCause.NAN, 0.0, self._observation)
+            return self._end(EndCause.NAN, 0.0, self._observation, None)
         self._length += 1
         self._observation = result.observation
         self._progress.update(result.progress)
         reward = self._reward(StepView(result.observation, result.success, self._length))
         if result.success:  # success wins over the horizon on the same step
-            return self._end(EndCause.SUCCESS, reward, result.observation)
+            return self._end(EndCause.SUCCESS, reward, result.observation, result.progress)
         if self._length >= self.spec.horizon:
-            return self._end(EndCause.HORIZON, reward, result.observation)
-        return StepReply(to_wire(result.observation), None, reward, EndCause.NONE, 0, None)
+            return self._end(EndCause.HORIZON, reward, result.observation, result.progress)
+        return StepReply(
+            to_wire(result.observation), None, reward, EndCause.NONE, 0, None, result.progress, result.progress
+        )
 
-    def _end(self, cause: EndCause, reward: float, final: NDArray[np.float64]) -> StepReply:
+    def _end(
+        self, cause: EndCause, reward: float, final: NDArray[np.float64], last_sample: ProgressSample | None
+    ) -> StepReply:
         length, progress = self._length, self._progress.summary()
-        return StepReply(to_wire(self.reset()), to_wire(final), reward, cause, length, progress)
+        observation = to_wire(self.reset())
+        return StepReply(
+            observation, to_wire(final), reward, cause, length, progress, last_sample, self._simulation.progress()
+        )
 
 
 def serve(connection: Connection) -> None:
@@ -71,9 +82,9 @@ def serve(connection: Connection) -> None:
     while True:
         command, payload = connection.recv()
         if command is Command.RESET:
-            connection.send(to_wire(worker.reset()))
+            connection.send(ResetReply(to_wire(worker.reset()), worker.progress()))
         elif command is Command.RESET_TO_SCENE:
-            connection.send(to_wire(worker.reset_to_scene(payload)))
+            connection.send(ResetReply(to_wire(worker.reset_to_scene(payload)), worker.progress()))
         elif command is Command.STEP:
             connection.send(worker.step(from_wire(payload)))
         else:

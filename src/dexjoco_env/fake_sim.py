@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from dexjoco_env.progress import ProgressSample
 from dexjoco_env.simulation import NativeAction, SimStep, Simulation, SimulationDiverged
 from dexjoco_env.spec import (
     ActionLayout,
@@ -115,15 +116,17 @@ class FakeSimulation:
         if self._steps == self._nan_step:
             raise SimulationDiverged("fake non-finite state")
         right = action[0]
-        progress = (
+        observation = self._observation(np.array([right[6], right[0]]))
+        return SimStep(observation, self._steps == self._success_step, self.progress())
+
+    def progress(self) -> ProgressSample:
+        return (
             FAKE_START_DISTANCE - self._steps,
             FAKE_RISE_PER_STEP * self._steps,
             float(self._steps >= HAND_FOOD_CONTACT_STEP),
             float(self._steps >= FOOD_IN_BUCKET_STEP),
             FAKE_LIFT_PER_STEP * self._steps,
         )
-        observation = self._observation(np.array([right[6], right[0]]))
-        return SimStep(observation, self._steps == self._success_step, progress)
 
     def _observation(self, command: NDArray[np.float64]) -> NDArray[np.float64]:
         return np.array([self._seed, self._steps, *command], dtype=np.float64)

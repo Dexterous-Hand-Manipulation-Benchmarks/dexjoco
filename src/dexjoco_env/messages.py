@@ -9,7 +9,7 @@ from enum import Enum, IntEnum
 import numpy as np
 from numpy.typing import NDArray
 
-from dexjoco_env.progress import EpisodeProgress
+from dexjoco_env.progress import EpisodeProgress, ProgressSample
 from dexjoco_env.reward import Reward
 from dexjoco_env.simulation import SimulationFactory
 
@@ -48,6 +48,16 @@ class StepReply:
     cause: EndCause
     episode_length: int  # of the ended episode; 0 while it goes on
     progress: EpisodeProgress | None  # of the ended episode; None while it goes on
+    # For rewards computed outside the env: the sample after this step (None when the simulation diverged, no sample
+    # exists), and the sample of the state the returned observation shows (after an end, the new episode's reset state)
+    step_progress: ProgressSample | None
+    obs_progress: ProgressSample
+
+
+@dataclass(frozen=True, slots=True)
+class ResetReply:
+    observation: bytes
+    progress: ProgressSample  # of the reset state
 
 
 def to_wire(array: NDArray[np.float64]) -> bytes:

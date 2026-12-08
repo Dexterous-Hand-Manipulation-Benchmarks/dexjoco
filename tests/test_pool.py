@@ -13,7 +13,18 @@ from vecenv_contract import AUTORESET_SAME_STEP, check_vec_env
 
 import dexjoco_env.pool as pool_module
 from dexjoco_env.eval_protocol import eval_scenes
-from dexjoco_env.fake_sim import DIE_EXIT_CODE, FAKE_HORIZON, SCENE_SEED_ENTRY, STEP_ENTRY, FakeFactory, fake_spec
+from dexjoco_env.fake_sim import (
+    BUCKET_LIFT,
+    DIE_EXIT_CODE,
+    FAKE_HORIZON,
+    FAKE_LIFT_PER_STEP,
+    FAKE_START_DISTANCE,
+    SCENE_SEED_ENTRY,
+    STEP_ENTRY,
+    WRIST_FOOD_DISTANCE,
+    FakeFactory,
+    fake_spec,
+)
 from dexjoco_env.messages import Command, StepReply, WorkerJob
 from dexjoco_env.pool import DexJocoVecEnv
 from dexjoco_env.simulation import PICK_BUCKET
@@ -58,7 +69,8 @@ def test_the_pool_conforms_to_the_vec_env_contract() -> None:
 
 def test_reset_gives_one_float32_observation_per_env(pool: DexJocoVecEnv) -> None:
     obs, info = pool.reset()
-    assert obs.shape == (NUM_ENVS, SPEC.observation.dim) and obs.dtype == torch.float32 and info == {}
+    assert obs.shape == (NUM_ENVS, SPEC.observation.dim) and obs.dtype == torch.float32
+    assert listed(info["obs_progress"][WRIST_FOOD_DISTANCE]) == [FAKE_START_DISTANCE] * NUM_ENVS
     assert obs[0, SCENE_SEED_ENTRY] != obs[1, SCENE_SEED_ENTRY]
     assert pool.metadata["autoreset_mode"] == AUTORESET_SAME_STEP
 
@@ -261,5 +273,33 @@ def test_stepping_before_the_first_reset_is_refused_by_the_pool(pool: DexJocoVec
 def test_a_reply_of_the_wrong_type_is_an_error_naming_both_types(pool: DexJocoVecEnv) -> None:
     pool.reset()
     pool._send(0, Command.RESET, b"")  # pyright: ignore[reportPrivateUsage]
-    with pytest.raises(RuntimeError, match="bytes.*StepReply"):
+    with pytest.raises(RuntimeError, match="ResetReply.*StepReply"):
         pool._receive(0, StepReply)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_obs_progress_equals_step_progress_while_the_episode_goes_on(pool: DexJocoVecEnv) -> None:
+    pool.reset()
+    _, _, _, _, info = pool.step(zero_actions())
+    assert not info["_final_obs"].any()
+    assert all(torch.equal(info["obs_progress"][k], v) for k, v in info["step_progress"].items())
+
+
+def test_step_progress_is_this_steps_sample_of_every_env_also_on_the_ending_step(pool: DexJocoVecEnv) -> None:
+    pool.reset()
+    for step in (1, 2):  # the fixture's episodes succeed at step 2
+        _, _, _, _, info = pool.step(zero_actions())
+        assert listed(info["step_progress"][WRIST_FOOD_DISTANCE]) == [FAKE_START_DISTANCE - step] * NUM_ENVS
+        assert listed(info["step_progress"][BUCKET_LIFT]) == pytest.approx([FAKE_LIFT_PER_STEP * step] * NUM_ENVS)
+    assert info["_final_obs"].all()
+    assert listed(info["obs_progress"][WRIST_FOOD_DISTANCE]) == [FAKE_START_DISTANCE] * NUM_ENVS  # the reset state
+
+
+def test_step_progress_is_nan_where_the_simulation_diverged_and_obs_progress_is_the_reset_state() -> None:
+    env = make_pool(nan_step=1)
+    try:
+        env.reset()
+        _, _, _, _, info = env.step(zero_actions())
+        assert all(torch.isnan(values).all() for values in info["step_progress"].values())
+        assert listed(info["obs_progress"][WRIST_FOOD_DISTANCE]) == [FAKE_START_DISTANCE] * NUM_ENVS
+    finally:
+        env.close()
