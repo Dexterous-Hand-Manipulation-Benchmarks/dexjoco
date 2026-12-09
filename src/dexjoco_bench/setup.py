@@ -9,7 +9,19 @@ UPSTREAM = REPO_ROOT / "upstream" / "dexjoco-x"
 PATCH_DIR = REPO_ROOT / "patches"
 
 
+def require_simulator_checkout() -> None:
+    """Fail unless `UPSTREAM` is a git checkout: in an empty folder git silently works on the parent repository."""
+    if not (UPSTREAM / ".git").exists():
+        raise RuntimeError(
+            f"{UPSTREAM} is not a git checkout (an uninitialised submodule is an empty folder), so git would "
+            "run in the enclosing repository and report wrong results. Initialise it with "
+            "`git submodule update --init upstream/dexjoco-x` (after a plain clone: "
+            "`git submodule update --init --recursive`)."
+        )
+
+
 def _git_apply(patch: Path, *flags: str) -> subprocess.CompletedProcess[str]:
+    require_simulator_checkout()
     command = ["git", "-C", str(UPSTREAM), "apply", *flags, str(patch)]
     return subprocess.run(command, capture_output=True, text=True, check=False)
 

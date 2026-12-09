@@ -70,6 +70,7 @@ def _changed_lines(numstat: str) -> dict[str, tuple[int, int]]:
 
 
 def checkout_state() -> CheckoutState:
+    setup.require_simulator_checkout()
     root, simulator = setup.REPO_ROOT, setup.UPSTREAM
     submodule = simulator.relative_to(root).as_posix()
     uncommitted = tuple(

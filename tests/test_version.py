@@ -1,6 +1,7 @@
 """The version record: a clean checkout with the patched simulator reports no problem; anything else is named."""
 
 import json
+import shutil
 import subprocess
 from dataclasses import asdict
 from pathlib import Path
@@ -92,3 +93,10 @@ def test_a_simulator_commit_other_than_the_pinned_one_is_a_problem(checkout: Pat
 def test_the_state_survives_the_json_a_worker_environment_prints(checkout: Path) -> None:
     state = checkout_state()
     assert CheckoutState.from_json(json.dumps(asdict(state))) == state
+
+
+def test_an_uninitialised_simulator_submodule_fails_loudly(checkout: Path) -> None:
+    shutil.rmtree(checkout / SUBMODULE)
+    (checkout / SUBMODULE).mkdir()
+    with pytest.raises(RuntimeError, match="not a git checkout.*submodule update --init"):
+        checkout_state()
