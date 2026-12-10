@@ -1,5 +1,6 @@
 """The pick bucket potential reads the task's own progress measures and orders its stages."""
 
+import pytest
 import torch
 
 from dexjoco_env import staged_reward
@@ -29,3 +30,18 @@ def test_stages_rise_from_far_to_reached_to_touched_to_lifted() -> None:
     assert (far, reached, touched, lifted) == (
         0.0, staged_reward.REACH_TOP, staged_reward.CONTACT_LEVEL, staged_reward.CONTACT_LEVEL + staged_reward.LIFT_SPAN
     )  # fmt: skip
+
+
+def test_the_lift_stage_pays_only_above_the_minimum_rise_and_in_full_from_the_full_rise() -> None:
+    floor = staged_reward.WRIST_FOOD_DISTANCE_FLOOR
+    touched = staged_reward.CONTACT_LEVEL
+    assert potential(floor, 1.0, staged_reward.FOOD_RISE_IN_HAND_MIN) == touched
+    assert potential(floor, 1.0, staged_reward.FOOD_RISE_IN_HAND_MIN / 2) == touched
+    assert potential(floor, 1.0, staged_reward.FOOD_RISE_IN_HAND_FULL) == touched + staged_reward.LIFT_SPAN
+    assert potential(floor, 1.0, 1.0) == touched + staged_reward.LIFT_SPAN
+
+
+def test_the_lift_stage_is_half_paid_halfway_between_the_minimum_and_the_full_rise() -> None:
+    halfway = (staged_reward.FOOD_RISE_IN_HAND_MIN + staged_reward.FOOD_RISE_IN_HAND_FULL) / 2
+    expected = staged_reward.CONTACT_LEVEL + staged_reward.LIFT_SPAN / 2
+    assert potential(staged_reward.WRIST_FOOD_DISTANCE_FLOOR, 1.0, halfway) == pytest.approx(expected)

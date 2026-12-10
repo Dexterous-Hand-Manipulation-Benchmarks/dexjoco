@@ -20,6 +20,11 @@ from dexjoco_env.simulation import PICK_BUCKET
 # The wrist flange stays about a hand's length from the food while the fingers hold it: the demos bottom out here.
 WRIST_FOOD_DISTANCE_FLOOR = 0.18
 WRIST_FOOD_DISTANCE_SPAN = 0.30  # the reach stage starts paying at floor + span
+# The lift stage pays nothing above the contact level below this rise. In 400 random-action episodes the ones that
+# touched the food reached at most 1.95 cm of rise in hand (median 0.68 cm), and policies trained 3M steps on this
+# reward held about 1.0-1.1 cm while touching: below 2 cm the stage would pay for jostling the food, not lifting it.
+# The demos lift about 29 cm.
+FOOD_RISE_IN_HAND_MIN = 0.02
 # The lift stage pays in full from here: below the lowest height (0.162) at which a demo hand lets go over the bucket.
 FOOD_RISE_IN_HAND_FULL = 0.15
 REACH_TOP = 1.0
@@ -35,9 +40,10 @@ def _ramp(values: torch.Tensor, full: float) -> torch.Tensor:
 
 def bucket_potential(progress: Mapping[str, torch.Tensor]) -> torch.Tensor:
     reach = 1.0 - _ramp(progress["min_wrist_food_distance"] - WRIST_FOOD_DISTANCE_FLOOR, WRIST_FOOD_DISTANCE_SPAN)
-    lift = progress["hand_food_contact"] * (
-        CONTACT_LEVEL + LIFT_SPAN * _ramp(progress["max_food_rise_in_hand"], FOOD_RISE_IN_HAND_FULL)
+    lift_ramp = _ramp(
+        progress["max_food_rise_in_hand"] - FOOD_RISE_IN_HAND_MIN, FOOD_RISE_IN_HAND_FULL - FOOD_RISE_IN_HAND_MIN
     )
+    lift = progress["hand_food_contact"] * (CONTACT_LEVEL + LIFT_SPAN * lift_ramp)
     return torch.maximum(REACH_TOP * reach, lift)
 
 
