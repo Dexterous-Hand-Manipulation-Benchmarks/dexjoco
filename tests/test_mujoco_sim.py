@@ -189,3 +189,13 @@ def test_progress_agrees_with_upstreams_success_predicate_for_a_raised_bucket_wi
     _, _, _, _, in_bucket, lift = simulation._task.progress()  # pyright: ignore[reportPrivateUsage]
     assert env._compute_success()
     assert in_bucket == 1.0 and lift == pytest.approx(RAISED, abs=LIFT_TOLERANCE)
+
+
+def test_a_simulation_renders_the_scene_only_when_built_with_pixels(simulation: MujocoSimulation) -> None:
+    with pytest.raises(RuntimeError, match="pixels=True"):
+        simulation.render()
+    rendering = MujocoSimulation(TASK, HAND, pixels=True)
+    rendering.reset(validation_seed_range()[0])
+    frame = rendering.render()
+    assert frame.dtype == np.uint8 and frame.ndim == 3 and frame.shape[2] == 3 and min(frame.shape[:2]) > 1
+    assert frame.std() > 1  # a drawn scene, not a flat placeholder

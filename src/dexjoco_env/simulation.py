@@ -39,6 +39,10 @@ class Simulation(Protocol):
         """The progress sample of the current state (after `reset`, that of the reset state)."""
         ...
 
+    def render(self) -> NDArray[np.uint8]:
+        """The current state as an RGB image (height, width, 3); only a simulation built with `render=True` has one."""
+        ...
+
 
 SimulationFactory = Callable[[], Simulation]
 
@@ -54,8 +58,10 @@ class UpstreamFactory:
 
     task: str
     hand: str
+    # Upstream renders cameras only in its pixel mode, which also renders them at every step; so only videos ask for it.
+    render: bool = False
 
     def __call__(self) -> Simulation:
         from dexjoco_env.mujoco_sim import MujocoSimulation  # noqa: PLC0415  (mujoco is not in the method's env)
 
-        return MujocoSimulation(self.task, self.hand)
+        return MujocoSimulation(self.task, self.hand, self.render)

@@ -7,7 +7,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from dexjoco_env.action_map import to_native
-from dexjoco_env.messages import Command, EndCause, ResetReply, StepReply, WorkerJob, from_wire, to_wire
+from dexjoco_env.messages import Command, EndCause, FrameReply, ResetReply, StepReply, WorkerJob, from_wire, to_wire
 from dexjoco_env.progress import ProgressSample, ProgressTracker
 from dexjoco_env.reward import Reward, StepView
 from dexjoco_env.simulation import Simulation, SimulationDiverged
@@ -36,6 +36,9 @@ class Worker:
     def progress(self) -> ProgressSample:
         """The sample of the state the last returned observation shows."""
         return self._simulation.progress()
+
+    def render(self) -> NDArray[np.uint8]:
+        return self._simulation.render()
 
     def reset_to_scene(self, scene_seed: int) -> NDArray[np.float64]:
         """Start an episode in the given scene (evaluation); the training seed sequence does not advance."""
@@ -87,6 +90,9 @@ def serve(connection: Connection) -> None:
             connection.send(ResetReply(to_wire(worker.reset_to_scene(payload)), worker.progress()))
         elif command is Command.STEP:
             connection.send(worker.step(from_wire(payload)))
+        elif command is Command.RENDER:
+            frame = worker.render()
+            connection.send(FrameReply(frame.tobytes(), (frame.shape[0], frame.shape[1], frame.shape[2])))
         else:
             return
 

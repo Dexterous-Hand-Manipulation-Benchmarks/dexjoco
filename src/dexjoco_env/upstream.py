@@ -22,6 +22,8 @@ class SimEnv(Protocol):
 
     def hold_action(self) -> dict[str, NDArray[np.float64]]: ...
 
+    def render(self) -> list[NDArray[np.uint8]]: ...  # one image per camera, the front camera first (pixel mode only)
+
 
 class JointView(Protocol):
     qposadr: NDArray[np.int_]
@@ -117,7 +119,7 @@ def address(value: NDArray[np.int_]) -> int:
     return int(value.item())
 
 
-def make_upstream_env(task: str, hand: str, seed: int) -> SimEnvInternals:
-    """Upstream's headless, state-only environment; `seed` is the scene seed."""
+def make_upstream_env(task: str, hand: str, seed: int, pixels: bool = False) -> SimEnvInternals:
+    """Upstream's environment, state-only unless `pixels` (then its cameras render); `seed` is the scene seed."""
     environments = importlib.import_module("dexjoco.benchmark6.environments")
-    return cast(SimEnvInternals, environments.make_env(task, hand, seed=seed, pixels=False))
+    return cast(SimEnvInternals, environments.make_env(task, hand, seed=seed, pixels=pixels))

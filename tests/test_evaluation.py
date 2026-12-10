@@ -188,3 +188,18 @@ def test_no_scenes_is_an_error() -> None:
             evaluate(env, zero_policy, [])
     finally:
         env.close()
+
+
+def test_before_step_renders_each_state_the_policy_acts_on_but_not_the_final_one() -> None:
+    env = DexJocoVecEnv(FakeFactory(SPEC, SUCCESS_STEP), sys.executable, 1, run_seed=1)
+    frames: dict[int, list[int]] = {}
+    try:
+        evaluate(
+            env,
+            zero_policy,
+            SCENES[:2],
+            lambda worker_id, scene: frames.setdefault(scene, []).append(int(env.render(worker_id)[0, 0, 0])),
+        )
+    finally:
+        env.close()
+    assert frames == {0: [0, 1, 2], 1: [0, 1, 2]}  # the fake frame shows the step count; the episode ends in step 3

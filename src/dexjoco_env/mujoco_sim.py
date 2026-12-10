@@ -46,6 +46,7 @@ DIVERGENCE_WARNINGS = (
     mujoco.mjtWarning.mjWARN_BADQVEL,
     mujoco.mjtWarning.mjWARN_BADQACC,
 )
+FRONT_CAMERA = 0  # upstream's render() lists the front camera first
 FREE_POSE_DIM = 7  # position and quaternion w, x, y, z
 FREE_VELOCITY_DIM = 6  # linear, then angular in the world frame
 
@@ -80,8 +81,9 @@ def same_hemisphere(quaternion: NDArray[np.float64], reference: NDArray[np.float
 
 
 class MujocoSimulation:
-    def __init__(self, task: str, hand: str) -> None:
-        self._env: SimEnvInternals = make_upstream_env(task, hand, seed=TRAIN_SEED_START)
+    def __init__(self, task: str, hand: str, pixels: bool = False) -> None:
+        self._env: SimEnvInternals = make_upstream_env(task, hand, seed=TRAIN_SEED_START, pixels=pixels)
+        self._pixels = pixels
         self._sides = tuple(self._env.hand_metadata["sides"])
         if self._sides not in SIDE_ORDERS:
             raise ValueError(f"{task} has the sides {self._sides}; the state layout supports {SIDE_ORDERS}.")
@@ -110,6 +112,14 @@ class MujocoSimulation:
 
     def progress(self) -> ProgressSample:
         return self._task.progress()
+
+    def render(self) -> NDArray[np.uint8]:
+        if not self._pixels:
+            raise RuntimeError(
+                "render() on a simulation built without pixels: upstream returns 1x1 placeholder images then. "
+                "Build it with pixels=True (UpstreamFactory(task, hand, render=True))."
+            )
+        return self._env.render()[FRONT_CAMERA]
 
     def warning_count(self, warning: Any) -> int:
         """How often MuJoCo raised the warning (a member of `DIVERGENCE_WARNINGS`) since the last reset."""

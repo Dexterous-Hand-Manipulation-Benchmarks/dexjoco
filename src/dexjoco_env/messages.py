@@ -20,6 +20,7 @@ class Command(Enum):
     RESET = "reset"
     RESET_TO_SCENE = "reset_to_scene"  # payload: the scene seed
     STEP = "step"
+    RENDER = "render"
     CLOSE = "close"
 
 
@@ -58,6 +59,12 @@ class StepReply:
 class ResetReply:
     observation: bytes
     progress: ProgressSample  # of the reset state
+
+
+@dataclass(frozen=True, slots=True)
+class FrameReply:
+    pixels: bytes  # uint8, row-major
+    shape: tuple[int, int, int]  # height, width, channels
 
 
 def to_wire(array: NDArray[np.float64]) -> bytes:

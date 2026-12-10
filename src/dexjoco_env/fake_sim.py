@@ -49,6 +49,8 @@ HANG_S = 3600.0  # "forever" for a test; the pool kills the worker
 DIE_EXIT_CODE = 7
 
 FAKE_HORIZON = 5
+FAKE_FRAME_HEIGHT = 4
+FAKE_FRAME_WIDTH = 6
 FAKE_TRAIN_START = 1_000
 FAKE_TRAIN_WIDTH = 1_000_000
 FAKE_EXCLUDED = ((0, 500), (2_000_000, 2_000_150))
@@ -127,6 +129,9 @@ class FakeSimulation:
             float(self._steps >= FOOD_IN_BUCKET_STEP),
             FAKE_LIFT_PER_STEP * self._steps,
         )
+
+    def render(self) -> NDArray[np.uint8]:
+        return np.full((FAKE_FRAME_HEIGHT, FAKE_FRAME_WIDTH, 3), self._steps, dtype=np.uint8)
 
     def _observation(self, command: NDArray[np.float64]) -> NDArray[np.float64]:
         return np.array([self._seed, self._steps, *command], dtype=np.float64)

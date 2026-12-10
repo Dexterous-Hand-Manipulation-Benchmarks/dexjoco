@@ -103,13 +103,20 @@ class EvaluationResult:
         return sum(times) / len(times) if times else None
 
 
-def evaluate(env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene]) -> EvaluationResult:
+# Called before each step of each running episode with its env and the index of its scene, e.g. to render it.
+BeforeStep = Callable[[int, int], None]
+
+
+def evaluate(
+    env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene], before_step: BeforeStep | None = None
+) -> EvaluationResult:
     """Play every scene once, each episode to its first success or the horizon.
 
     Pass an env of its own, not the training env: this resets every env (cutting running training episodes), and
     when an episode ends the env's autoreset draws the next scene from its training seed sequence. Envs that have no
     scene left are stepped with zero actions until the last episode ends. The policy must be deterministic with a
-    frozen observation normaliser.
+    frozen observation normaliser. `before_step` sees each state the policy acts on, but not the final one of an
+    episode: the env resets in the step that ends it.
     """
     if not scenes:
         raise ValueError("No scenes to evaluate.")
@@ -129,6 +136,9 @@ def evaluate(env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene]) ->
         start_next(worker_id)
     while running:
         active = list(running)
+        if before_step is not None:
+            for worker_id in active:
+                before_step(worker_id, running[worker_id])
         actions = torch.zeros(env.num_envs, env.action_dim, device=env.device)
         with torch.no_grad():
             actions[active] = policy(observations[active], [scenes[running[worker_id]] for worker_id in active])

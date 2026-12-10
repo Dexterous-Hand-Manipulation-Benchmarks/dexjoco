@@ -20,7 +20,7 @@ from numpy.typing import NDArray
 from vecenv_contract import AUTORESET_SAME_STEP, BoxSpace
 from vecenv_contract import EndCauses as BaseEndCauses
 
-from dexjoco_env.messages import Command, EndCause, ResetReply, StepReply, WorkerJob, from_wire
+from dexjoco_env.messages import Command, EndCause, FrameReply, ResetReply, StepReply, WorkerJob, from_wire
 from dexjoco_env.progress import ProgressSample, no_progress
 from dexjoco_env.reward import Reward, SuccessReward
 from dexjoco_env.simulation import SimulationFactory
@@ -130,6 +130,14 @@ class DexJocoVecEnv:
         observation = from_wire(self._receive(worker_id, ResetReply).observation).copy()
         self._episode_started[worker_id] = True
         return observation
+
+    def render(self, worker_id: int) -> NDArray[np.uint8]:
+        """The current state of one env as an RGB image (height, width, 3); the factory must build simulations that
+        render (`UpstreamFactory(render=True)`)."""
+        self._require_open()
+        self._send(worker_id, Command.RENDER, b"")
+        reply = self._receive(worker_id, FrameReply)
+        return np.frombuffer(reply.pixels, dtype=np.uint8).reshape(reply.shape).copy()
 
     def step(
         self, actions: torch.Tensor
