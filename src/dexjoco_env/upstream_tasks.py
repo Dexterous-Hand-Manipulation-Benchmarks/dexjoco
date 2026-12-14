@@ -5,6 +5,7 @@ measures and the discount. Runs only where mujoco and upstream are installed (it
 # pyright: reportPrivateUsage=false
 
 from collections.abc import Callable
+from enum import Enum, IntEnum
 from typing import Any, ClassVar, Protocol, cast
 
 import numpy as np
@@ -42,6 +43,8 @@ BUCKET_MEASURES = (
     ProgressMeasure("max_food_rise_in_hand", Aggregate.MAX),
     ProgressMeasure("food_in_bucket", Aggregate.MAX),  # upstream's `inside` test of its success predicate
     ProgressMeasure("max_bucket_lift", Aggregate.MAX),  # rise of the bucket bottom since reset; success: 0.15
+    # The thumb and at least one other finger touch the food at the same step (`ContactKind.GRASP`).
+    ProgressMeasure("hand_food_grasp", Aggregate.MAX),
 )
 
 # Margin of the hot dog's inside test in upstream's microwave `_compute_success`.
@@ -66,6 +69,78 @@ MICROWAVE_MEASURES = (
     ProgressMeasure("min_hotdog_cavity_distance", Aggregate.MIN),
     ProgressMeasure("hand_door_contact", Aggregate.MAX),  # a geom of either hand touches the door or its handle
 )
+
+
+class HandPart(IntEnum):
+    PALM = 0
+    THUMB = 1
+    INDEX = 2
+    MIDDLE = 3
+    RING = 4
+    PINKY = 5
+
+
+# The Inspire hand has no separate palm body: its mount body carries the wrist adapter and the palm base link. The
+# other parts are the bodies of the fingers' links, named after them.
+PART_BY_BODY_NAME_FRAGMENT = (
+    ("_mount", HandPart.PALM),
+    ("thumb", HandPart.THUMB),
+    ("index", HandPart.INDEX),
+    ("middle", HandPart.MIDDLE),
+    ("ring", HandPart.RING),
+    ("pinky", HandPart.PINKY),
+)
+OPPOSING_FINGERS = (HandPart.INDEX, HandPart.MIDDLE, HandPart.RING, HandPart.PINKY)
+
+
+class ContactKind(Enum):
+    """How the hand touches the food at one step, from which parts of the hand do."""
+
+    GRASP = "grasp"  # the thumb and at least one other finger
+    PALM_ONLY = "palm_only"
+    FINGERS_WITHOUT_THUMB = "fingers_no_thumb"
+    OTHER = "other"  # the thumb alone, with or without the palm; or no contact
+
+
+def classify(touched: NDArray[np.bool_]) -> ContactKind:
+    """The kind of contact for a flag per `HandPart` (True: that part touches the food)."""
+    fingers = bool(touched[list(OPPOSING_FINGERS)].any())
+    thumb, palm = bool(touched[HandPart.THUMB]), bool(touched[HandPart.PALM])
+    if thumb and fingers:
+        return ContactKind.GRASP
+    if palm and not thumb and not fingers:
+        return ContactKind.PALM_ONLY
+    if fingers and not thumb:
+        return ContactKind.FINGERS_WITHOUT_THUMB
+    return ContactKind.OTHER
+
+
+def hand_part_of_geoms(model: Model, hand_geoms: NDArray[np.bool_]) -> NDArray[np.int_]:
+    """The `HandPart` of every hand geom by the name of its body, -1 for the other geoms."""
+    part_of_geom = np.full(model.ngeom, -1)
+    for geom in np.flatnonzero(hand_geoms):
+        body_name = model.body(int(model.geom_bodyid[geom])).name
+        parts = [part for fragment, part in PART_BY_BODY_NAME_FRAGMENT if fragment in body_name]
+        if not parts:
+            raise ValueError(
+                f"Hand body {body_name!r} matches no hand part, so a grasp cannot be told from its contacts. "
+                "Extend PART_BY_BODY_NAME_FRAGMENT."
+            )
+        part_of_geom[geom] = parts[0]
+    return part_of_geom
+
+
+def touching_parts(
+    data: Data, part_of_geom: NDArray[np.int_], hand_geoms: NDArray[np.bool_], food_geoms: NDArray[np.bool_]
+) -> NDArray[np.bool_]:
+    """A flag per `HandPart`: it has a contact with distance <= 0 to a food geom (the test of `_in_contact`)."""
+    touched = np.zeros(len(HandPart), dtype=bool)
+    first, second = data.contact.geom1[: data.ncon], data.contact.geom2[: data.ncon]
+    touching = data.contact.dist[: data.ncon] <= 0.0
+    for hand, food in ((first, second), (second, first)):
+        hit = touching & hand_geoms[hand] & food_geoms[food]
+        touched[np.unique(part_of_geom[hand[hit]])] = True
+    return touched
 
 
 class TaskReadouts(Protocol):
@@ -112,6 +187,7 @@ class BucketReadouts:
         self._corner_sites = [model.site(name).id for name in BUCKET_CORNER_SITES]
         self._hand_geoms = _geoms_of_hands(model, env, (SINGLE_ARM_SIDE,))
         self._food_geoms = model.geom_bodyid == model.body(FOOD_BODY).id
+        self._hand_part_of_geom = hand_part_of_geoms(model, self._hand_geoms)
         self._food_z0 = 0.0
 
     def arm_dofs(self, side: str) -> NDArray[np.int_]:
@@ -133,6 +209,7 @@ class BucketReadouts:
         in_bucket = np.all(food >= corners.min(axis=0)) and np.all(food <= corners.max(axis=0))
         rise = float(food[2] - self._food_z0)
         touching = _in_contact(data, self._hand_geoms, self._food_geoms)
+        touched = touching_parts(data, self._hand_part_of_geom, self._hand_geoms, self._food_geoms)
         return (
             float(np.linalg.norm(data.site_xpos[env._tcp_sites[SINGLE_ARM_SIDE]] - food)),
             rise,
@@ -140,6 +217,7 @@ class BucketReadouts:
             rise if touching else 0.0,
             float(in_bucket),
             float(bottom_rise.min()),
+            float(classify(touched) is ContactKind.GRASP),
         )
 
 

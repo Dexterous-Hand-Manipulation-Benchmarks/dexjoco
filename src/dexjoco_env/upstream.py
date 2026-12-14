@@ -35,6 +35,7 @@ class SiteView(Protocol):
 
 class BodyView(Protocol):
     id: int
+    name: str
 
 
 class SensorView(Protocol):
@@ -56,7 +57,7 @@ class Model(Protocol):
 
     def site(self, name: str, /) -> SiteView: ...
 
-    def body(self, name: str, /) -> BodyView: ...
+    def body(self, name_or_id: str | int, /) -> BodyView: ...
 
 
 class ContactView(Protocol):

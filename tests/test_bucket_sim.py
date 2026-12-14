@@ -35,8 +35,9 @@ EXPECTED_MEASURES = (
     "max_food_rise_in_hand",
     "food_in_bucket",
     "max_bucket_lift",
+    "hand_food_grasp",
 )
-WRIST_DISTANCE, FOOD_RISE, CONTACT, RISE_IN_HAND, IN_BUCKET, BUCKET_LIFT = range(len(EXPECTED_MEASURES))
+WRIST_DISTANCE, FOOD_RISE, CONTACT, RISE_IN_HAND, IN_BUCKET, BUCKET_LIFT, GRASP = range(len(EXPECTED_MEASURES))
 
 
 @pytest.fixture(scope="module")
@@ -63,7 +64,7 @@ def food_position(simulation: MujocoSimulation) -> NDArray[np.float64]:
     return np.array(env._data.body(FOOD_BODY).xpos, dtype=np.float64)
 
 
-def test_the_spec_names_the_six_measures_in_order(simulation: MujocoSimulation) -> None:
+def test_the_spec_names_the_measures_in_order(simulation: MujocoSimulation) -> None:
     assert tuple(m.name for m in simulation.spec.progress) == EXPECTED_MEASURES
 
 
@@ -75,6 +76,7 @@ def test_a_resting_food_has_no_rise_and_no_hand_contact_whatever_the_table_heigh
     progress = simulation.step(hold(simulation)).progress
     assert abs(progress[FOOD_RISE]) < REST_RISE_BOUND
     assert progress[CONTACT] == 0.0 and progress[IN_BUCKET] == 0.0
+    assert progress[GRASP] == 0.0
 
 
 def test_the_rise_is_measured_from_the_food_at_reset(simulation: MujocoSimulation) -> None:
