@@ -228,13 +228,12 @@ class BucketReadouts:
         bottom_rise = data.site_xpos[env._bucket_bottom_site_ids, 2] - env._bucket_bottom_z0
         in_bucket = np.all(food >= corners.min(axis=0)) and np.all(food <= corners.max(axis=0))
         rise = float(food[2] - self._food_z0)
-        touching = _in_contact(data, self._hand_geoms, self._food_geoms)
         contacts = food_contacts(data, self._hand_part_of_geom, self._hand_geoms, self._food_geoms)
         return (
             float(np.linalg.norm(data.site_xpos[env._tcp_sites[SINGLE_ARM_SIDE]] - food)),
             rise,
-            float(touching),
-            rise if touching else 0.0,
+            float(bool(contacts)),
+            rise if contacts else 0.0,
             float(in_bucket),
             float(bottom_rise.min()),
             float(classify(contacts) is ContactKind.GRASP),
