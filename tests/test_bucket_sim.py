@@ -3,6 +3,7 @@
 # pyright: reportPrivateUsage=false
 
 import importlib
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -12,10 +13,11 @@ from numpy.typing import NDArray
 from dexjoco_env.action_map import home_action, to_native
 from dexjoco_env.messages import EndCause
 from dexjoco_env.mujoco_sim import MujocoSimulation
+from dexjoco_env.progress import ProgressSample
 from dexjoco_env.reward import SuccessReward
 from dexjoco_env.simulation import INSPIRE, PICK_BUCKET, NativeAction
 from dexjoco_env.upstream import address
-from dexjoco_env.upstream_tasks import BUCKET_CORNER_SITES, FOOD_BODY
+from dexjoco_env.upstream_tasks import BUCKET_CORNER_SITES, FOOD_BODY, HandPart
 from dexjoco_env.worker import Worker
 
 pytestmark = pytest.mark.sim
@@ -23,6 +25,10 @@ pytestmark = pytest.mark.sim
 mujoco: Any = importlib.import_module("mujoco")  # untyped library
 
 TASK, HAND = PICK_BUCKET, INSPIRE
+DATA = Path(__file__).parent / "data"
+# Simulator states (qpos, qvel and the scene seed) from a demo and from a rollout of a trained policy.
+LIFTED_GRASP_STATE = DATA / "lifted_grasp_state.npz"  # the first step of a demo's grasp with the food 2 cm up
+FOOD_PINNED_STATE = DATA / "food_pinned_state.npz"  # a thumb and a finger touch the food on the table without opposing
 FOOD_JOINT = "boxed_food_0_freejoint"
 BUCKET_JOINT = "bucket_root"
 SCENES = (1, 2, 3)  # offsets from the first training seed: three table heights
@@ -148,3 +154,38 @@ def test_a_food_in_a_lifted_bucket_is_a_success_through_the_worker() -> None:
     place_food(simulation, corners.mean(axis=0))
     reply = worker.step(home_action(simulation.spec.action))
     assert reply.cause == EndCause.SUCCESS and reply.reward == 1.0
+
+
+def progress_in_state(simulation: MujocoSimulation, state: Path) -> ProgressSample:
+    saved = np.load(state)
+    simulation.reset(int(saved["seed"]))
+    env: Any = simulation._env
+    env._data.qpos[:] = saved["qpos"]
+    env._data.qvel[:] = saved["qvel"]
+    mujoco.mj_forward(env._model, env._data)
+    return simulation.progress()
+
+
+def test_a_demos_lifted_grasp_is_a_grasp(simulation: MujocoSimulation) -> None:
+    progress = progress_in_state(simulation, LIFTED_GRASP_STATE)
+    assert progress[CONTACT] == 1.0 and progress[RISE_IN_HAND] > 0.02
+    assert progress[GRASP] == 1.0
+
+
+def test_a_thumb_and_a_finger_pushing_the_food_on_the_table_from_different_sides_are_no_grasp(
+    simulation: MujocoSimulation,
+) -> None:
+    progress = progress_in_state(simulation, FOOD_PINNED_STATE)
+    assert progress[CONTACT] == 1.0
+    assert progress[GRASP] == 0.0
+
+
+def test_a_food_touching_only_the_palm_is_no_grasp(simulation: MujocoSimulation) -> None:
+    simulation.reset(simulation.spec.seeds.train_start + 5)
+    env: Any = simulation._env
+    readouts: Any = simulation._task
+    palm_geoms = np.flatnonzero((readouts._hand_part_of_geom == HandPart.PALM) & (env._model.geom_contype > 0))
+    place_food(simulation, np.array(env._data.geom_xpos[palm_geoms[0]]))
+    progress = simulation.step(hold(simulation)).progress
+    assert progress[CONTACT] == 1.0
+    assert progress[GRASP] == 0.0

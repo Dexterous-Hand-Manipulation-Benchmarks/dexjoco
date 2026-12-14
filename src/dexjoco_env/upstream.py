@@ -64,6 +64,7 @@ class ContactView(Protocol):
     geom1: NDArray[np.int_]
     geom2: NDArray[np.int_]
     dist: NDArray[np.float64]
+    frame: NDArray[np.float64]  # per contact 9 numbers, the first three the normal from geom1 to geom2
 
 
 class Data(Protocol):

@@ -4,7 +4,8 @@ measures and the discount. Runs only where mujoco and upstream are installed (it
 
 # pyright: reportPrivateUsage=false
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from enum import Enum, IntEnum
 from typing import Any, ClassVar, Protocol, cast
 
@@ -43,7 +44,7 @@ BUCKET_MEASURES = (
     ProgressMeasure("max_food_rise_in_hand", Aggregate.MAX),
     ProgressMeasure("food_in_bucket", Aggregate.MAX),  # upstream's `inside` test of its success predicate
     ProgressMeasure("max_bucket_lift", Aggregate.MAX),  # rise of the bucket bottom since reset; success: 0.15
-    # The thumb and at least one other finger touch the food at the same step (`ContactKind.GRASP`).
+    # The thumb and at least one other finger press against each other on the food (`ContactKind.GRASP`).
     ProgressMeasure("hand_food_grasp", Aggregate.MAX),
 )
 
@@ -93,21 +94,38 @@ PART_BY_BODY_NAME_FRAGMENT = (
 OPPOSING_FINGERS = (HandPart.INDEX, HandPart.MIDDLE, HandPart.RING, HandPart.PINKY)
 
 
+# Two contacts press against each other when their normals, pointing from the hand into the food, oppose: a dot
+# product near -1. Measured on the demos' lifted grasp steps (-1.0) against food pinned on the table by a thumb
+# pressing down and a finger pushing sideways (median 0.0, minimum -0.1).
+OPPOSED_NORMAL_DOT_MAX = -0.5
+
+
+@dataclass(frozen=True)
+class FoodContact:
+    """One contact between a part of the hand and the food."""
+
+    part: HandPart
+    normal: NDArray[np.float64]  # unit vector from the hand geom to the food geom
+
+
 class ContactKind(Enum):
     """How the hand touches the food at one step, from which parts of the hand do."""
 
-    GRASP = "grasp"  # the thumb and at least one other finger
+    GRASP = "grasp"  # the thumb and at least one other finger, pressing against each other
+    NOT_OPPOSED = "not_opposed"  # the thumb and another finger, but no pair of them presses against each other
     PALM_ONLY = "palm_only"
     FINGERS_WITHOUT_THUMB = "fingers_no_thumb"
     OTHER = "other"  # the thumb alone, with or without the palm; or no contact
 
 
-def classify(touched: NDArray[np.bool_]) -> ContactKind:
-    """The kind of contact for a flag per `HandPart` (True: that part touches the food)."""
-    fingers = bool(touched[list(OPPOSING_FINGERS)].any())
-    thumb, palm = bool(touched[HandPart.THUMB]), bool(touched[HandPart.PALM])
+def classify(contacts: Sequence[FoodContact]) -> ContactKind:
+    """The kind of contact from the hand's contacts with the food."""
+    thumb = [c for c in contacts if c.part is HandPart.THUMB]
+    fingers = [c for c in contacts if c.part in OPPOSING_FINGERS]
+    palm = any(c.part is HandPart.PALM for c in contacts)
     if thumb and fingers:
-        return ContactKind.GRASP
+        opposed = any(t.normal @ f.normal < OPPOSED_NORMAL_DOT_MAX for t in thumb for f in fingers)
+        return ContactKind.GRASP if opposed else ContactKind.NOT_OPPOSED
     if palm and not thumb and not fingers:
         return ContactKind.PALM_ONLY
     if fingers and not thumb:
@@ -130,17 +148,19 @@ def hand_part_of_geoms(model: Model, hand_geoms: NDArray[np.bool_]) -> NDArray[n
     return part_of_geom
 
 
-def touching_parts(
+def food_contacts(
     data: Data, part_of_geom: NDArray[np.int_], hand_geoms: NDArray[np.bool_], food_geoms: NDArray[np.bool_]
-) -> NDArray[np.bool_]:
-    """A flag per `HandPart`: it has a contact with distance <= 0 to a food geom (the test of `_in_contact`)."""
-    touched = np.zeros(len(HandPart), dtype=bool)
-    first, second = data.contact.geom1[: data.ncon], data.contact.geom2[: data.ncon]
-    touching = data.contact.dist[: data.ncon] <= 0.0
-    for hand, food in ((first, second), (second, first)):
-        hit = touching & hand_geoms[hand] & food_geoms[food]
-        touched[np.unique(part_of_geom[hand[hit]])] = True
-    return touched
+) -> list[FoodContact]:
+    """The contacts with distance <= 0 between a hand geom and a food geom (the test of `_in_contact`)."""
+    contacts: list[FoodContact] = []
+    pairs = data.contact
+    for index in np.flatnonzero(pairs.dist[: data.ncon] <= 0.0):
+        first, second = int(pairs.geom1[index]), int(pairs.geom2[index])
+        # MuJoCo's contact normal points from geom1 to geom2, and geom1 is not always the hand's.
+        for hand, food, sign in ((first, second, 1.0), (second, first, -1.0)):
+            if hand_geoms[hand] and food_geoms[food]:
+                contacts.append(FoodContact(HandPart(part_of_geom[hand]), sign * pairs.frame[index, :3]))
+    return contacts
 
 
 class TaskReadouts(Protocol):
@@ -209,7 +229,7 @@ class BucketReadouts:
         in_bucket = np.all(food >= corners.min(axis=0)) and np.all(food <= corners.max(axis=0))
         rise = float(food[2] - self._food_z0)
         touching = _in_contact(data, self._hand_geoms, self._food_geoms)
-        touched = touching_parts(data, self._hand_part_of_geom, self._hand_geoms, self._food_geoms)
+        contacts = food_contacts(data, self._hand_part_of_geom, self._hand_geoms, self._food_geoms)
         return (
             float(np.linalg.norm(data.site_xpos[env._tcp_sites[SINGLE_ARM_SIDE]] - food)),
             rise,
@@ -217,7 +237,7 @@ class BucketReadouts:
             rise if touching else 0.0,
             float(in_bucket),
             float(bottom_rise.min()),
-            float(classify(touched) is ContactKind.GRASP),
+            float(classify(contacts) is ContactKind.GRASP),
         )
 
 

@@ -86,7 +86,7 @@ evaluation noise of one checkpoint on these scenes; not the variation between tr
 (NaN where no episode ended). Pick bucket: `min_wrist_food_distance` (the wrist flange, not the fingertips),
 `max_food_rise` (food z minus its z at reset, since the table height varies), `hand_food_contact` (flag: a hand geom
 touches a food geom at any step; the hand is the Inspire hand, every geom below the body of upstream's
-`attachment_site`, without the Panda arm's last link), `max_food_rise_in_hand` (the rise counted only at steps with such a contact), `food_in_bucket`, `max_bucket_lift`, `hand_food_grasp` (flag: at one step the thumb and at least one other finger of the hand touch the food). Every measure is read after the physics step
+`attachment_site`, without the Panda arm's last link), `max_food_rise_in_hand` (the rise counted only at steps with such a contact), `food_in_bucket`, `max_bucket_lift`, `hand_food_grasp` (flag: at one step the thumb and at least one other finger of the hand touch the food, and at least one such pair of contacts has opposing normals). Every measure is read after the physics step
 like upstream's success test, so it lags the state by one substep (2 ms). Microwave: `max_door_angle` (rad), `hot_dog_inside` and `button_contact` (flags: at any step of the
 episode), `min_hand_hotdog_distance` (the nearer wrist flange of the two sides to the hot dog), `hand_hotdog_contact`,
 `max_hotdog_rise_in_hand` (rise since reset, counted only at steps where a hand touches the hot dog),
