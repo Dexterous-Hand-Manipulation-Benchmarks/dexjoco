@@ -103,6 +103,12 @@ def test_a_thumb_and_a_finger_pushing_the_food_the_same_way_or_across_are_no_gra
     assert classify([contact(HandPart.THUMB, DOWN), contact(HandPart.MIDDLE, SIDEWAYS)]) is ContactKind.NOT_OPPOSED
 
 
+@pytest.mark.parametrize(("dot", "kind"), [(-0.3, ContactKind.NOT_OPPOSED), (-0.7, ContactKind.GRASP)])
+def test_a_grasp_needs_normals_more_than_120_degrees_apart(dot: float, kind: ContactKind) -> None:
+    tilted = dot * DOWN + np.sqrt(1 - dot**2) * SIDEWAYS
+    assert classify([contact(HandPart.THUMB, DOWN), contact(HandPart.MIDDLE, tilted)]) is kind
+
+
 def test_one_opposed_pair_among_other_contacts_is_a_grasp() -> None:
     contacts = [contact(HandPart.THUMB, DOWN), contact(HandPart.INDEX, DOWN), contact(HandPart.MIDDLE, UP)]
     assert classify(contacts) is ContactKind.GRASP
