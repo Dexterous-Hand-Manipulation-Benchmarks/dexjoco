@@ -19,8 +19,14 @@ None changes physics or task logic: a test compares 50 steps of the patched `pic
 
 ## Setup
 
+This repository is a submodule of the benchmark repo and depends on `packages/vecenv_contract` there, so install it
+inside the benchmark checkout:
+
 ```
-git clone --recurse-submodules <this repo>
+git clone https://github.com/Dexterous-Hand-Manipulation-Benchmarks/dexhand-bench
+cd dexhand-bench
+git submodule update --init --recursive environments/dexjoco
+cd environments/dexjoco
 uv sync --extra sim
 uv run dexjoco-env-setup
 ```

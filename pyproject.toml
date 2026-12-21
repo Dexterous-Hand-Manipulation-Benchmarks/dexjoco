@@ -46,7 +46,7 @@ packages = ["src/dexjoco_env"]
 
 [tool.uv.sources]
 dexjoco-x = { path = "upstream/dexjoco-x/simulator", editable = true }
-# Resolves in the benchmark repo checkout (environments/dexjoco); switch to the git source once packages/vecenv_contract is on GitHub.
+# The package lives in the benchmark repo, and dexjoco is installed inside that repo's checkout (environments/dexjoco).
 vecenv-contract = { path = "../../packages/vecenv_contract", editable = true }
 
 [tool.pytest.ini_options]

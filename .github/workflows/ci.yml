@@ -11,11 +11,22 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: environments/dexjoco
     steps:
+      # pyproject.toml refers to ../../packages/vecenv_contract, so dexjoco is installed inside the
+      # benchmark repo layout. Check the benchmark repo out first: checkout cleans its target folder.
       - uses: actions/checkout@v4
         with:
+          repository: Dexterous-Hand-Manipulation-Benchmarks/dexhand-bench
+      - uses: actions/checkout@v4
+        with:
+          path: environments/dexjoco
           submodules: recursive
       - uses: astral-sh/setup-uv@v5
+        with:
+          cache-dependency-glob: environments/dexjoco/uv.lock
       - name: System libraries for opencv-python (an upstream dependency)
         run: sudo apt-get update && sudo apt-get install -y libgl1
       - run: uv sync --locked --extra sim
@@ -31,4 +42,4 @@ jobs:
             "git+https://github.com/Dexterous-Hand-Manipulation-Benchmarks/dexhand-bench#subdirectory=packages/vecenv_contract"
       - run: uv run pytest -q
         env:
-          DEXJOCO_CLIENT_PYTHON: ${{ github.workspace }}/.client-venv/bin/python
+          DEXJOCO_CLIENT_PYTHON: ${{ github.workspace }}/environments/dexjoco/.client-venv/bin/python
