@@ -25,7 +25,9 @@ FOOD_RISE_IN_HAND_FULL = 0.15
 REACH_TOP = 1.0
 CONTACT_LEVEL = 2.0
 LIFT_SPAN = 3.0
-# Twice the highest potential, so a success is worth more than holding the food up until the time limit.
+# Twice the highest potential: success and shaping keep the same ratio in every variant, which matters where rewards are
+# normalised by their largest return (FlashSAC). Without discounting (shaping discount 1) a success must also exceed
+# the highest potential, or holding the food until the time limit pays as much.
 SUCCESS_SCALE = 2 * (CONTACT_LEVEL + LIFT_SPAN)
 
 
