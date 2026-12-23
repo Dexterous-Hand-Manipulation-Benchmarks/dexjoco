@@ -6,6 +6,8 @@ This module reads upstream's private attributes (`SimEnvInternals`): upstream ha
 # pyright: reportPrivateUsage=false
 
 import importlib
+from collections.abc import Generator
+from contextlib import contextmanager
 from functools import partial
 from typing import Any
 
@@ -14,7 +16,7 @@ from numpy.typing import NDArray
 
 from dexjoco_env.eval_protocol import SMOKE_SEEDS_PER_TASK, load_protocol, validation_seed_range
 from dexjoco_env.progress import ProgressSample
-from dexjoco_env.simulation import NativeAction, SimStep, SimulationDiverged
+from dexjoco_env.simulation import NativeAction, SimState, SimStep, SimulationDiverged
 from dexjoco_env.spec import (
     ActionLayout,
     EndSemantics,
@@ -80,7 +82,11 @@ def same_hemisphere(quaternion: NDArray[np.float64], reference: NDArray[np.float
 
 
 class MujocoSimulation:
-    def __init__(self, task: str, hand: str) -> None:
+    def __init__(self, task: str, hand: str, save_states: bool = False) -> None:
+        """`save_states` copies the state before every physics substep, which `state()` needs."""
+        self._save_states = save_states
+        self._before_substep: SimState | None = None
+        self._shown_scene: int | None = None
         self._env: SimEnvInternals = make_upstream_env(task, hand, seed=TRAIN_SEED_START)
         self._sides = tuple(self._env.hand_metadata["sides"])
         if self._sides not in SIDE_ORDERS:
@@ -92,15 +98,23 @@ class MujocoSimulation:
         self.spec = self._spec(task, hand, tuple(block for block, _ in readers))
 
     def reset(self, scene_seed: int) -> NDArray[np.float64]:
+        self._before_substep = None
+        self._shown_scene = None
         self._env.reset(seed=scene_seed)
         observation = self._observation()  # also brings the shadow data up to date
         self._task.start_episode()
         return observation
 
     def step(self, action: NativeAction) -> SimStep:
+        if self._shown_scene is not None:
+            raise RuntimeError(
+                "step() after show_pose(): a drawn pose is no simulation state. Call reset() or restore()."
+            )
         try:
-            _, _, _, _, info = self._env.step(dict(zip(self._sides, action, strict=True)))
+            with self._states_before_substeps():
+                _, _, _, _, info = self._env.step(dict(zip(self._sides, action, strict=True)))
         except RuntimeError as error:
+            self._before_substep = None
             data = self._env._data
             if np.all(np.isfinite(data.qpos)) and np.all(np.isfinite(data.qvel)):
                 raise
@@ -111,6 +125,101 @@ class MujocoSimulation:
     def progress(self) -> ProgressSample:
         return self._task.progress()
 
+    def state(self) -> SimState:
+        """The state after the last step, for `restore`."""
+        if not self._save_states:
+            raise RuntimeError("Build the simulation with save_states=True to save its states.")
+        if self._before_substep is None:
+            raise RuntimeError(
+                "There is no step to save since the last reset (or the last step diverged). The state after a reset is "
+                "reset(scene_seed) itself."
+            )
+        fields = {name: values.copy() for name, values in self._before_substep.fields.items()}
+        return SimState(fields, self._before_substep.time, self._env.env_step)
+
+    def restore(self, scene_seed: int, state: SimState) -> NDArray[np.float64]:
+        """Continue the scene from a saved state; returns the observation of the step after which it was saved."""
+        data = self._env._data
+        shapes = {name: getattr(data, name).shape for name in SIMULATION_STATE_FIELDS}
+        saved = {name: values.shape for name, values in state.fields.items()}
+        if saved != shapes:
+            raise ValueError(
+                f"The state has the fields {saved}, but {self.spec.task} with {self.spec.hand} needs {shapes}: it was "
+                "saved from another task or hand."
+            )
+        not_finite = [name for name, values in state.fields.items() if not np.all(np.isfinite(values))]
+        if not_finite:
+            raise SimulationDiverged(f"The state has non-finite values in {not_finite}; no episode continues from it.")
+        # The reset brings back what the scene changes in the model (table height, masses) and the reference heights of
+        # the progress measures.
+        self.reset(scene_seed)
+        self._write(state)
+        with self._states_before_substeps():
+            mujoco.mj_step(self._env._model, data)
+        self._raise_if_mujoco_reset_the_state()
+        self._env.env_step = state.env_step
+        return self._observation()
+
+    @property
+    def model(self) -> Any:
+        """The `mujoco.MjModel`, for a renderer."""
+        return self._env._model
+
+    @property
+    def data(self) -> Any:
+        """The `mujoco.MjData`, for a renderer."""
+        return self._env._data
+
+    def pose(self) -> NDArray[np.float64]:
+        data = self._env._data
+        return np.concatenate([data.qpos, data.mocap_pos.ravel(), data.mocap_quat.ravel()])
+
+    def show_pose(self, scene_seed: int, pose: NDArray[np.floating[Any]]) -> None:
+        """Puts the scene into a pose for drawing. The simulation cannot continue from it; `reset` before stepping."""
+        data = self._env._data
+        length = len(self.pose())
+        if pose.shape != (length,):
+            raise ValueError(
+                f"The pose has shape {pose.shape}, but {self.spec.task} with {self.spec.hand} needs ({length},): it "
+                "was recorded from another task or hand."
+            )
+        if scene_seed != self._shown_scene:
+            self.reset(scene_seed)
+            self._shown_scene = scene_seed
+        start = 0
+        for target in (data.qpos, data.mocap_pos, data.mocap_quat):
+            target[...] = pose[start : start + target.size].reshape(target.shape)
+            start += target.size
+        mujoco.mj_forward(self._env._model, data)
+
+    def _write(self, state: SimState) -> None:
+        for name, values in state.fields.items():
+            getattr(self._env._data, name)[...] = values
+        self._env._data.time = state.time
+
+    @contextmanager
+    def _states_before_substeps(self) -> Generator[None, None, None]:
+        """Upstream steps the physics inside its own loop, through `mujoco.mj_step`; this looks in before each call.
+
+        It replaces the module's function meanwhile, so no other thread may step a simulation at the same time.
+        """
+        if not self._save_states:
+            yield
+            return
+        mj_step = mujoco.mj_step
+        data = self._env._data
+
+        def copy_and_step(*args: Any) -> None:
+            fields = {name: getattr(data, name).copy() for name in SIMULATION_STATE_FIELDS}
+            self._before_substep = SimState(fields, data.time, self._env.env_step)
+            mj_step(*args)
+
+        mujoco.mj_step = copy_and_step
+        try:
+            yield
+        finally:
+            mujoco.mj_step = mj_step
+
     def warning_count(self, warning: Any) -> int:
         """How often MuJoCo raised the warning (a member of `DIVERGENCE_WARNINGS`) since the last reset."""
         data: Any = self._env._data
@@ -120,6 +229,7 @@ class MujocoSimulation:
         """mj_resetData clears the counters, so every reset starts the next episode with all of them at zero."""
         for warning in DIVERGENCE_WARNINGS:
             if self.warning_count(warning):
+                self._before_substep = None
                 raise SimulationDiverged(
                     f"MuJoCo reported {warning.name} and reset the state to the model's defaults. "
                     "The simulation diverged; the episode ends as a NaN end."

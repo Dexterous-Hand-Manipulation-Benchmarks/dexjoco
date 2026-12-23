@@ -36,6 +36,7 @@ class WorkerJob:
     reward: Reward
     worker_id: int
     run_seed: int
+    record_poses: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,12 +53,15 @@ class StepReply:
     # exists), and the sample of the state the returned observation shows (after an end, the new episode's reset state)
     step_progress: ProgressSample | None
     obs_progress: ProgressSample
+    # The pose after this step, before the autoreset; None when poses are not recorded or the simulation diverged
+    pose: bytes | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ResetReply:
     observation: bytes
     progress: ProgressSample  # of the reset state
+    pose: bytes | None = None  # of the reset state; None when poses are not recorded
 
 
 def to_wire(array: NDArray[np.float64]) -> bytes:

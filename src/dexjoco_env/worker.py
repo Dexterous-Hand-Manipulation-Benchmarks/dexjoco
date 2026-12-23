@@ -17,12 +17,15 @@ from dexjoco_env.spec import TaskSpec
 class Worker:
     """An env with same-step autoreset: seeds, reward, episode ends."""
 
-    def __init__(self, simulation: Simulation, reward: Reward, worker_id: int, run_seed: int) -> None:
+    def __init__(
+        self, simulation: Simulation, reward: Reward, worker_id: int, run_seed: int, record_poses: bool = False
+    ) -> None:
         self.spec: TaskSpec = simulation.spec
         self._simulation = simulation
         self._reward = reward
         self._worker_id = worker_id
         self._run_seed = run_seed
+        self._record_poses = record_poses
         self._episodes = 0
         self._length = 0
         self._progress = ProgressTracker(self.spec.progress)
@@ -36,6 +39,10 @@ class Worker:
     def progress(self) -> ProgressSample:
         """The sample of the state the last returned observation shows."""
         return self._simulation.progress()
+
+    def pose(self) -> bytes | None:
+        """The current state's pose if poses are recorded."""
+        return to_wire(self._simulation.pose()) if self._record_poses else None
 
     def reset_to_scene(self, scene_seed: int) -> NDArray[np.float64]:
         """Start an episode in the given scene (evaluation); the training seed sequence does not advance."""
@@ -52,39 +59,45 @@ class Worker:
         except SimulationDiverged:
             # No usable observation exists; the last finite one is the final observation. Never bootstrap from it:
             # a NaN end is reported as terminated.
-            return self._end(EndCause.NAN, 0.0, self._observation, None)
+            return self._end(EndCause.NAN, 0.0, self._observation, None, None)
         self._length += 1
         self._observation = result.observation
         self._progress.update(result.progress)
         reward = self._reward(StepView(result.observation, result.success, self._length))
+        pose = self.pose()  # before an autoreset replaces the state
         if result.success:  # success wins over the horizon on the same step
-            return self._end(EndCause.SUCCESS, reward, result.observation, result.progress)
+            return self._end(EndCause.SUCCESS, reward, result.observation, result.progress, pose)
         if self._length >= self.spec.horizon:
-            return self._end(EndCause.HORIZON, reward, result.observation, result.progress)
+            return self._end(EndCause.HORIZON, reward, result.observation, result.progress, pose)
         return StepReply(
-            to_wire(result.observation), None, reward, EndCause.NONE, 0, None, result.progress, result.progress
+            to_wire(result.observation), None, reward, EndCause.NONE, 0, None, result.progress, result.progress, pose
         )
 
     def _end(
-        self, cause: EndCause, reward: float, final: NDArray[np.float64], last_sample: ProgressSample | None
+        self,
+        cause: EndCause,
+        reward: float,
+        final: NDArray[np.float64],
+        last_sample: ProgressSample | None,
+        pose: bytes | None,
     ) -> StepReply:
         length, progress = self._length, self._progress.summary()
         observation = to_wire(self.reset())
         return StepReply(
-            observation, to_wire(final), reward, cause, length, progress, last_sample, self._simulation.progress()
+            observation, to_wire(final), reward, cause, length, progress, last_sample, self._simulation.progress(), pose
         )
 
 
 def serve(connection: Connection) -> None:
     job: WorkerJob = connection.recv()
-    worker = Worker(job.factory(), job.reward, job.worker_id, job.run_seed)
+    worker = Worker(job.factory(), job.reward, job.worker_id, job.run_seed, job.record_poses)
     connection.send(worker.spec)
     while True:
         command, payload = connection.recv()
         if command is Command.RESET:
-            connection.send(ResetReply(to_wire(worker.reset()), worker.progress()))
+            connection.send(ResetReply(to_wire(worker.reset()), worker.progress(), worker.pose()))
         elif command is Command.RESET_TO_SCENE:
-            connection.send(ResetReply(to_wire(worker.reset_to_scene(payload)), worker.progress()))
+            connection.send(ResetReply(to_wire(worker.reset_to_scene(payload)), worker.progress(), worker.pose()))
         elif command is Command.STEP:
             connection.send(worker.step(from_wire(payload)))
         else:

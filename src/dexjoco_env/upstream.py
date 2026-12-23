@@ -73,6 +73,8 @@ class Data(Protocol):
 
     qpos: NDArray[np.float64]
     qvel: NDArray[np.float64]
+    mocap_pos: NDArray[np.float64]
+    mocap_quat: NDArray[np.float64]
     site_xpos: NDArray[np.float64]
     site_xmat: NDArray[np.float64]
     time: float
@@ -91,6 +93,7 @@ class SimEnvInternals(SimEnv, Protocol):
     _native_ctrl_ids: dict[str, NDArray[np.int_]]
     _full_hand_qpos: dict[str, NDArray[np.int_]]
     _tcp_sites: dict[str, int]
+    env_step: int
     hand_metadata: dict[str, Any]
     contract: dict[str, Any]
 

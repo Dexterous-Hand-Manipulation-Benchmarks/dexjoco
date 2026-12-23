@@ -6,7 +6,9 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
+from typing import Any
 
+import numpy as np
 import pytest
 import torch
 from vecenv_contract import AUTORESET_SAME_STEP, check_vec_env
@@ -26,7 +28,7 @@ from dexjoco_env.fake_sim import (
     fake_spec,
 )
 from dexjoco_env.messages import Command, StepReply, WorkerJob
-from dexjoco_env.pool import DexJocoVecEnv
+from dexjoco_env.pool import DexJocoVecEnv, EndCauses
 from dexjoco_env.simulation import PICK_BUCKET
 
 from .helpers import listed
@@ -41,9 +43,11 @@ def make_pool(
     nan_step: int | None = None,
     hang_step: int | None = None,
     die_step: int | None = None,
+    spread: int = 0,
+    record_poses: bool = False,
 ) -> DexJocoVecEnv:
-    factory = FakeFactory(SPEC, success_step, nan_step, hang_step, die_step)
-    return DexJocoVecEnv(factory, sys.executable, NUM_ENVS, RUN_SEED)
+    factory = FakeFactory(SPEC, success_step, nan_step, hang_step, die_step, spread)
+    return DexJocoVecEnv(factory, sys.executable, NUM_ENVS, RUN_SEED, record_poses=record_poses)
 
 
 @pytest.fixture
@@ -73,6 +77,70 @@ def test_reset_gives_one_float32_observation_per_env(pool: DexJocoVecEnv) -> Non
     assert listed(info["obs_progress"][WRIST_FOOD_DISTANCE]) == [FAKE_START_DISTANCE] * NUM_ENVS
     assert obs[0, SCENE_SEED_ENTRY] != obs[1, SCENE_SEED_ENTRY]
     assert pool.metadata["autoreset_mode"] == AUTORESET_SAME_STEP
+    with pytest.raises(RuntimeError, match="record_poses"):  # off by default
+        _ = pool.poses
+
+
+def recorded(env: DexJocoVecEnv) -> list[list[float]]:
+    """The fake's pose of every env: [scene seed, episode step]."""
+    assert all(pose.dtype == np.float32 for pose in env.poses)
+    return [[float(value) for value in pose] for pose in env.poses]
+
+
+def test_poses_are_those_of_the_ended_episode_on_its_last_step_and_the_reset_pose_after_a_reset() -> None:
+    with make_pool(success_step=2, record_poses=True) as env:
+        first = listed(env.reset()[0][:, SCENE_SEED_ENTRY])
+        assert recorded(env) == [[scene, 0.0] for scene in first]
+        env.step(zero_actions())
+        assert recorded(env) == [[scene, 1.0] for scene in first]
+        obs, _, terminated, _, _ = env.step(zero_actions())
+        second = listed(obs[:, SCENE_SEED_ENTRY])
+        assert terminated.all() and first != second
+        assert recorded(env) == [[scene, 2.0] for scene in first], "the pose was taken after the autoreset"
+        env.step(zero_actions())
+        assert recorded(env) == [[scene, 1.0] for scene in second]
+        scene_seed = eval_scenes(PICK_BUCKET)[7].scene_seed
+        env.reset_env(1, scene_seed)
+        assert recorded(env) == [[second[0], 1.0], [scene_seed, 0.0]]
+
+
+def flat(info: dict[str, Any]) -> dict[str, torch.Tensor]:
+    """The tensors of a step's info by path."""
+    tensors: dict[str, torch.Tensor] = {}
+    for key, value in info.items():
+        if isinstance(value, EndCauses):
+            tensors |= {f"{key}/success": value.success, f"{key}/horizon": value.horizon, f"{key}/nan": value.nan}
+        elif isinstance(value, dict):
+            tensors |= {f"{key}/{name}": tensor for name, tensor in flat(value).items()}  # pyright: ignore[reportUnknownArgumentType]
+        else:
+            tensors[key] = value
+    return tensors
+
+
+def test_recording_poses_changes_no_observation_reward_flag_or_info() -> None:
+    """Episodes of 2 to 4 steps with a success, or a NaN at step 4, so that both ends occur next to running episodes."""
+
+    def trajectory(record_poses: bool) -> list[dict[str, torch.Tensor]]:
+        generator = torch.Generator().manual_seed(0)
+        with make_pool(success_step=2, nan_step=4, spread=2, record_poses=record_poses) as env:
+            obs, info = env.reset()
+            steps = [{"obs": obs, **flat(info)}]
+            for _ in range(12):
+                actions = 2.0 * torch.rand(NUM_ENVS, SPEC.action.dim, generator=generator) - 1.0
+                obs, reward, terminated, truncated, info = env.step(actions)
+                flags = {"reward": reward, "terminated": terminated, "truncated": truncated}
+                steps.append({"obs": obs, **flags, **flat(info)})
+        return steps
+
+    recording, plain = trajectory(True), trajectory(False)
+    assert any(step["end_cause/nan"].any() for step in plain[1:])
+    assert any(step["end_cause/success"].any() for step in plain[1:])
+    for with_poses, without in zip(recording, plain, strict=True):
+        assert with_poses.keys() == without.keys()
+        for name, values in without.items():
+            assert with_poses[name].dtype == values.dtype
+            same = torch.allclose(with_poses[name].double(), values.double(), rtol=0.0, atol=0.0, equal_nan=True)
+            assert same, name
 
 
 def test_success_step_is_terminal_with_reward_final_obs_and_autoreset(pool: DexJocoVecEnv) -> None:
@@ -128,12 +196,13 @@ def test_horizon_is_truncated_not_terminated() -> None:
 
 
 def test_nan_state_is_terminal_and_the_pool_keeps_running() -> None:
-    env = make_pool(nan_step=1)
+    env = make_pool(nan_step=1, record_poses=True)
     try:
-        env.reset()
+        scenes = listed(env.reset()[0][:, SCENE_SEED_ENTRY])
         _, reward, terminated, _, info = env.step(zero_actions())
         assert terminated.all() and listed(reward) == [0.0, 0.0]
         assert listed(info["log"]["nan"]) == [1.0, 1.0] and info["end_cause"].nan.all()
+        assert recorded(env) == [[scene, 0.0] for scene in scenes], "a NaN end keeps the last finite pose"
         env.step(zero_actions())
     finally:
         env.close()

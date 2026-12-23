@@ -78,12 +78,16 @@ class DexJocoVecEnv:
         run_seed: int,
         device: str = "cpu",
         reward: Reward = DEFAULT_REWARD,
+        record_poses: bool = False,
     ) -> None:
         """`python` is the interpreter of the simulator's own environment, which the workers run in.
 
         `reward` is pickled to the workers, so it must be importable there (see `dexjoco_env.reward`).
+        `record_poses` keeps every env's last pose in `poses`, e.g. to draw evaluated episodes later.
         """
         self.num_envs = num_envs
+        self.record_poses = record_poses
+        self._poses: list[NDArray[np.float32]] = [np.empty(0, np.float32)] * num_envs
         self.device = device
         self.total_env_steps = 0
         self._connections: list[Connection] = []
@@ -92,7 +96,7 @@ class DexJocoVecEnv:
         self._episode_started = [False] * num_envs
         try:
             for worker_id in range(num_envs):
-                self._start_worker(python, WorkerJob(factory, reward, worker_id, run_seed))
+                self._start_worker(python, WorkerJob(factory, reward, worker_id, run_seed, record_poses))
             specs = [self._receive(i, TaskSpec) for i in range(num_envs)]
             if any(spec != specs[0] for spec in specs):
                 raise RuntimeError("The workers built different task specs; they must all run the same factory.")
@@ -104,6 +108,17 @@ class DexJocoVecEnv:
         self.action_dim = self.spec.action.dim
         self.single_observation_space = BoxSpace.uniform(self.obs_dim, -math.inf, math.inf)
         self.single_action_space = BoxSpace.uniform(self.action_dim, -ACTION_LIMIT, ACTION_LIMIT)
+
+    @property
+    def poses(self) -> list[NDArray[np.float32]]:
+        """Per env the pose after the last `step`, before an autoreset, or after `reset` or `reset_env`.
+
+        On an ending step it is the ended episode's final pose; after a NaN end the last pose recorded before it. The
+        reset pose of an episode that starts by autoreset is not recorded.
+        """
+        if not self.record_poses:
+            raise RuntimeError("This pool does not record poses. Create it with record_poses=True.")
+        return list(self._poses)
 
     def reset(
         self, seed: int | None = None, options: dict[str, Any] | None = None
@@ -118,6 +133,7 @@ class DexJocoVecEnv:
             self._send(worker_id, Command.RESET, b"")
         replies = [self._receive(i, ResetReply) for i in range(self.num_envs)]
         self._episode_started = [True] * self.num_envs
+        self._keep_poses(replies)
         observations = [from_wire(r.observation) for r in replies]
         return self._tensor(observations), {"obs_progress": self._per_measure([r.progress for r in replies])}
 
@@ -127,7 +143,9 @@ class DexJocoVecEnv:
         if not 0 <= worker_id < self.num_envs:
             raise ValueError(f"worker_id {worker_id} is outside 0..{self.num_envs - 1}, the envs of this pool.")
         self._send(worker_id, Command.RESET_TO_SCENE, scene_seed)
-        observation = from_wire(self._receive(worker_id, ResetReply).observation).copy()
+        reply = self._receive(worker_id, ResetReply)
+        self._keep_pose(worker_id, reply)
+        observation = from_wire(reply.observation).copy()
         self._episode_started[worker_id] = True
         return observation
 
@@ -146,6 +164,7 @@ class DexJocoVecEnv:
         for worker_id, row in enumerate(rows):
             self._send(worker_id, Command.STEP, row.tobytes())
         replies = [self._receive(i, StepReply) for i in range(self.num_envs)]
+        self._keep_poses(replies)
 
         obs_rows = [from_wire(r.observation) for r in replies]
         final_rows = [
@@ -253,6 +272,14 @@ class DexJocoVecEnv:
             "If it is an import error, `python` is not the interpreter of the environment that has dexjoco_env "
             "and mujoco. The pool is closed."
         )
+
+    def _keep_poses(self, replies: Sequence[StepReply | ResetReply]) -> None:
+        for worker_id, reply in enumerate(replies):
+            self._keep_pose(worker_id, reply)
+
+    def _keep_pose(self, worker_id: int, reply: StepReply | ResetReply) -> None:
+        if reply.pose is not None:
+            self._poses[worker_id] = from_wire(reply.pose)
 
     def _tensor(self, rows: list[NDArray[np.float32]]) -> torch.Tensor:
         return torch.as_tensor(np.stack(rows), device=self.device)

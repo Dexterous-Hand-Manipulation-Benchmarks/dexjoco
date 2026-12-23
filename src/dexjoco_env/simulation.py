@@ -25,6 +25,20 @@ class SimStep:
     progress: ProgressSample
 
 
+@dataclass(frozen=True, slots=True)
+class SimState:
+    """What `MujocoSimulation.restore` needs to continue a scene bitwise from a step.
+
+    The fields are those before the step's last physics substep, not after it: after `mj_step` the body poses and the
+    contacts still belong to the start of the substep, and upstream's controller and success test read them. Restoring
+    the fields and repeating that substep brings them back; recomputing them for the new positions does not.
+    """
+
+    fields: dict[str, NDArray[np.float64]]  # by name of `mujoco_sim.SIMULATION_STATE_FIELDS`
+    time: float
+    env_step: int  # upstream's step count; the worker counts the episode length itself
+
+
 class Simulation(Protocol):
     @property
     def spec(self) -> TaskSpec: ...
@@ -37,6 +51,10 @@ class Simulation(Protocol):
 
     def progress(self) -> ProgressSample:
         """The progress sample of the current state (after `reset`, that of the reset state)."""
+        ...
+
+    def pose(self) -> NDArray[np.float64]:
+        """What a renderer needs to draw the current state; it does not determine how the simulation continues."""
         ...
 
 

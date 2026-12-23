@@ -105,6 +105,22 @@ upstream's policy seed of that scene, so the result does not depend on the numbe
 succeed. The floor shows that nothing succeeds by accident; it does not show that a success is real (the success path
 is tested by teleporting the food into a lifted bucket).
 
+### Videos of evaluated episodes
+
+`evaluate_with_poses(env, policy, scenes)` on a pool created with `record_poses=True` returns the same result as
+`evaluate` and the poses of every episode (the reset pose, then one row per step up to the final state). Scores and
+observations are the same with recording on or off. Save them with
+`dexjoco_env.pose_file.save_poses(path, result, poses)` (about 0.2 MB per episode
+of 1200 steps) and draw any episode later, in this repository's environment:
+
+`MUJOCO_GL=egl uv run python scripts/render_episodes.py --poses poses.npz --out videos --scene-seed 10004000`
+
+Poses only draw; they do not determine how the simulation continues. For that, `MujocoSimulation(task, hand,
+save_states=True).state()` saves a state that `restore(scene_seed, state)` continues bitwise. It holds the simulation
+state from before the step's last physics substep, because upstream reads body poses and contacts that belong to the
+start of that substep; `mj_forward` on the restored fields would change them (then 37 to 42 of 50 replayed pick-bucket
+demos still succeed instead of 50).
+
 ### Differences from upstream's evaluation
 
 `evaluate` uses upstream's scenes and its success rule (the first native `succeed`), but it is not upstream's

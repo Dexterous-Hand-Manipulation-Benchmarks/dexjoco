@@ -128,6 +128,9 @@ class FakeSimulation:
             FAKE_LIFT_PER_STEP * self._steps,
         )
 
+    def pose(self) -> NDArray[np.float64]:
+        return np.array([self._seed, self._steps], dtype=np.float64)
+
     def _observation(self, command: NDArray[np.float64]) -> NDArray[np.float64]:
         return np.array([self._seed, self._steps, *command], dtype=np.float64)
 

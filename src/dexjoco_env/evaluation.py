@@ -111,6 +111,27 @@ def evaluate(env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene]) ->
     scene left are stepped with zero actions until the last episode ends. The policy must be deterministic with a
     frozen observation normaliser.
     """
+    return _play(env, policy, scenes, poses=None)
+
+
+def evaluate_with_poses(
+    env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene]
+) -> tuple[EvaluationResult, tuple[NDArray[np.float32], ...]]:
+    """`evaluate` on a pool that records poses, and per scene the poses of its episode (rows, pose dim).
+
+    The first row is the reset pose, then one row follows per finite step; the last one is the final state. Save them
+    with `pose_file.save_poses`.
+    """
+    if not env.record_poses:
+        raise ValueError("The pool does not record poses. Create it with record_poses=True, or use evaluate().")
+    poses: list[list[NDArray[np.float32]]] = [[] for _ in scenes]
+    result = _play(env, policy, scenes, poses)
+    return result, tuple(np.stack(rows) for rows in poses)
+
+
+def _play(
+    env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene], poses: list[list[NDArray[np.float32]]] | None
+) -> EvaluationResult:
     if not scenes:
         raise ValueError("No scenes to evaluate.")
     waiting = list(reversed(range(len(scenes))))  # indices of the scenes not started yet, the next one last
@@ -124,6 +145,8 @@ def evaluate(env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene]) ->
             index = waiting.pop()
             running[worker_id] = index
             observations[worker_id] = torch.as_tensor(env.reset_env(worker_id, scenes[index].scene_seed))
+            if poses is not None:
+                poses[index].append(env.poses[worker_id])
 
     for worker_id in range(env.num_envs):
         start_next(worker_id)
@@ -137,6 +160,8 @@ def evaluate(env: DexJocoVecEnv, policy: Policy, scenes: Sequence[EvalScene]) ->
         log: dict[str, torch.Tensor] = info["log"]
         for worker_id in active:
             returns[worker_id] += float(reward[worker_id])
+            if poses is not None and not causes.nan[worker_id]:  # a diverged step has no pose
+                poses[running[worker_id]].append(env.poses[worker_id])
             if info["_final_obs"][worker_id]:
                 index = running.pop(worker_id)
                 results[index] = _episode_result(env.spec, scenes[index], returns[worker_id], causes, log, worker_id)
