@@ -226,9 +226,12 @@ class DexJocoVecEnv:
         process = subprocess.Popen(command, pass_fds=[child.fileno()], env={**os.environ, **SINGLE_THREAD_ENV})
         child.close()
         connection = Connection(parent.detach())
-        connection.send(job)
         self._connections.append(connection)
         self._processes.append(process)
+        try:
+            connection.send(job)
+        except OSError:  # the worker exited before it could read its job
+            raise self._worker_lost(job.worker_id) from None
 
     def _require_open(self) -> None:
         if self._closed:

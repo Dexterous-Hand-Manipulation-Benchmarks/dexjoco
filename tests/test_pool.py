@@ -228,7 +228,18 @@ def test_reset_takes_no_seed(pool: DexJocoVecEnv) -> None:
         pool.reset(seed=1)
 
 
-def test_a_worker_that_dies_is_reported_loudly() -> None:
+@pytest.mark.parametrize("dead_before_its_job_is_sent", [False, True])
+def test_a_worker_that_dies_is_reported_loudly(
+    monkeypatch: pytest.MonkeyPatch, dead_before_its_job_is_sent: bool
+) -> None:
+    if dead_before_its_job_is_sent:
+
+        class ExitedPopen(subprocess.Popen[bytes]):
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                super().__init__(*args, **kwargs)
+                self.wait()
+
+        monkeypatch.setattr(subprocess, "Popen", ExitedPopen)
     with pytest.raises(RuntimeError, match="exited with code"):
         DexJocoVecEnv(FakeFactory(SPEC), "/usr/bin/false", 1, RUN_SEED)
 
