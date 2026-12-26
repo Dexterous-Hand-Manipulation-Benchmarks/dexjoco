@@ -65,10 +65,12 @@ def record(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-def render(poses: Path, out: Path, *options: str) -> subprocess.CompletedProcess[str]:
+def render(
+    poses: Path, out: Path, *options: str, environment: dict[str, str] = GL_ENVIRONMENT
+) -> subprocess.CompletedProcess[str]:
     size = ["--width", str(WIDTH), "--height", str(HEIGHT)]
     command = [sys.executable, str(SCRIPT), "--poses", str(poses), "--out", str(out), *size, *options]
-    return subprocess.run(command, capture_output=True, text=True, env=GL_ENVIRONMENT)
+    return subprocess.run(command, capture_output=True, text=True, env=environment)
 
 
 def frames_of(video: Path) -> NDArray[np.uint8]:
@@ -110,7 +112,10 @@ def test_a_record_of_another_commit_is_drawn_with_a_warning_and_only_the_chosen_
 def test_a_scene_that_was_not_recorded_is_refused_before_the_simulation_is_built(tmp_path: Path) -> None:
     rows = np.zeros((2, 3), dtype=np.float32)
     save_record(tmp_path / "poses.npz", "no_such_task", (rows, rows))  # building its simulation would fail first
-    result = render(tmp_path / "poses.npz", tmp_path / "videos", "--scene-seed", str(UNRECORDED_SCENE))
+    without_gl = {**os.environ, "MUJOCO_GL": "disable"}  # nothing is drawn, so this also runs where EGL is missing
+    result = render(
+        tmp_path / "poses.npz", tmp_path / "videos", "--scene-seed", str(UNRECORDED_SCENE), environment=without_gl
+    )
     assert result.returncode != 0
     last_line = result.stderr.strip().splitlines()[-1]
     assert last_line.startswith("ValueError") and str(UNRECORDED_SCENE) in last_line, result.stderr
